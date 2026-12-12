@@ -35,6 +35,15 @@ GIGACHAT_CREDENTIALS=<новый credential>
 docker compose down
 ```
 
+## Контракты v2 и локальный mock-стенд
+
+[Схемы, общие примеры, генерация типов и запуск стенда](contracts/v2/README.md)
+для второй итерации доступны отдельно от API v1. Проверка из корня репозитория
+
+```sh
+uv run --project contracts/v2 --locked python contracts/v2/verify.py
+```
+
 ## API
 
 | Метод и путь | Авторизация | Назначение |
