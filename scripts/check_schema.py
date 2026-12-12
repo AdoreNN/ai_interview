@@ -22,7 +22,7 @@ def main() -> None:
         if "ix_sessions_user_id" not in indexes:
             raise SystemExit("sessions.user_id index is missing")
         columns = {item["name"] for item in inspector.get_columns("sessions")}
-        required_columns = {"resume_context", "interview_state"}
+        required_columns = {"resume_context", "interview_state", "api_version"}
         if not required_columns.issubset(columns):
             raise SystemExit(
                 f"missing integrated session columns: {sorted(required_columns - columns)}"

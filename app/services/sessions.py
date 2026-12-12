@@ -19,11 +19,16 @@ def create_interview_session(
     return interview
 
 
+def _v1_sessions(current_user: User):
+    return select(InterviewSession).where(
+        InterviewSession.user_id == current_user.id,
+        InterviewSession.api_version == 1,
+    )
+
+
 def list_interview_sessions(db: Session, current_user: User) -> list[InterviewSession]:
-    statement = (
-        select(InterviewSession)
-        .where(InterviewSession.user_id == current_user.id)
-        .order_by(InterviewSession.updated_at.desc(), InterviewSession.created_at.desc())
+    statement = _v1_sessions(current_user).order_by(
+        InterviewSession.updated_at.desc(), InterviewSession.created_at.desc()
     )
     return list(db.scalars(statement).all())
 
@@ -31,12 +36,7 @@ def list_interview_sessions(db: Session, current_user: User) -> list[InterviewSe
 def get_interview_session(
     db: Session, current_user: User, session_id: uuid.UUID
 ) -> InterviewSession:
-    interview = db.scalar(
-        select(InterviewSession).where(
-            InterviewSession.id == session_id,
-            InterviewSession.user_id == current_user.id,
-        )
-    )
+    interview = db.scalar(_v1_sessions(current_user).where(InterviewSession.id == session_id))
     if interview is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
     return interview

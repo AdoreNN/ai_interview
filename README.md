@@ -134,7 +134,6 @@ uv run uvicorn pdf_parser_agent.app.main:app --port 8001 --reload
 ## Проверки
 
 ```bash
-uv run pytest
 sh scripts/verify_tests.sh
 sh scripts/verify_migrations.sh
 sh scripts/verify_stack.sh
@@ -142,6 +141,8 @@ uv run --no-sync python scripts/verify_source_hygiene.py
 uv run --no-sync python scripts/verify_docs.py
 ```
 
+`verify_tests.sh` запускает pytest в отдельной БД `grillo_test`. Тесты пересоздают таблицы,
+поэтому при прямом запуске pytest используйте только одноразовую БД.
 `verify_stack.sh` собирает Compose, запускает три сервиса и проводит authenticated smoke flow до итогового feedback.
 
 ## Миграции
@@ -153,3 +154,21 @@ uv run alembic revision --autogenerate -m "describe change"
 ```
 
 Доменная схема сохраняет две таблицы — `users` и `sessions`; `alembic_version` является служебной.
+
+### Совместимость с MVP (G-002)
+
+Миграция `20261213_0003` добавляет `sessions.api_version`. Существующие сессии и новые
+записи старого клиента получают версию 1 по умолчанию. Пользователи, контекст резюме
+и JSON с историей, текущим вопросом и итоговым отчётом остаются без изменений.
+Клиент продолжает интервью через `GET /api/v1/sessions/{id}/interview` и
+`POST /api/v1/sessions/{id}/interview/answer` с прежним телом `{"answer": "..."}`.
+
+Перед первой записью v2 обновите все экземпляры API. Только обновлённые обработчики
+v1 скрывают сессии версии 2. При создании сессии v2 явно задавайте `api_version=2`.
+Версия хранится на сервере и не входит в контракт клиента v1.
+
+Перед выкладкой сохраните резервную копию БД. Для отката с `20261213_0003` остановите
+запись и выполните `uv run alembic downgrade 20261002_0002`. Если уже есть сессии v2,
+миграция прервёт откат, чтобы старый API не принял их за сессии MVP. В этом случае
+сохраните схему и версию API с фильтром, отключите запись v2 и исправьте проблему
+следующей миграцией.

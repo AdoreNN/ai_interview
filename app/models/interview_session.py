@@ -5,7 +5,7 @@ import uuid
 from typing import TYPE_CHECKING
 
 from sqlalchemy import JSON, Enum as SqlEnum
-from sqlalchemy import ForeignKey, Index, String, Uuid
+from sqlalchemy import CheckConstraint, ForeignKey, Index, SmallInteger, String, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -40,6 +40,9 @@ class InterviewSession(TimestampMixin, Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    api_version: Mapped[int] = mapped_column(
+        SmallInteger, CheckConstraint("api_version IN (1, 2)", name="api_version"), server_default="1"
     )
     title: Mapped[str] = mapped_column(String(120), nullable=False)
     target_position: Mapped[str] = mapped_column(String(160), nullable=False)

@@ -2,7 +2,7 @@ import os
 
 os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault(
-    "DATABASE_URL", "postgresql+psycopg://grillo:grillo@127.0.0.1:5432/grillo"
+    "DATABASE_URL", "postgresql+psycopg://grillo:grillo@127.0.0.1:5432/grillo_test"
 )
 os.environ.setdefault("JWT_SECRET", "test-secret-with-at-least-thirty-two-characters")
 os.environ.setdefault("LLM_MODE", "stub")
