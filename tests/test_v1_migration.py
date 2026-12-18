@@ -9,8 +9,10 @@ from alembic.config import Config
 from alembic import command
 from app.db.base import Base
 from app.db.session import SessionLocal, engine
+from app.models.attempt import AttemptReservation
 from app.models.interview_session import InterviewSession
 from app.models.job import Job
+from app.services.attempts import reserve_attempt
 from app.services.jobs import enqueue_job
 from tests.test_sessions import VALID_SESSION, auth, register
 from tests.test_sessions_v2 import create
@@ -153,6 +155,7 @@ def test_v2_sessions_are_inaccessible_to_v1_and_block_downgrade(client, reset_da
     view = client.get(f"/api/v2/sessions/{sid}", headers=v2_headers)
     assert view.status_code == 200 and view.json() == added.json()
     with SessionLocal.begin() as db:
+        assert reserve_attempt(db, sid).source == "free"
         job_id = enqueue_job(
             db,
             session_id=sid,
@@ -161,6 +164,12 @@ def test_v2_sessions_are_inaccessible_to_v1_and_block_downgrade(client, reset_da
             payload={},
             revision=0,
         ).id
+    with pytest.raises(RuntimeError, match="attempt records exist"):
+        command.downgrade(config, "20261218_0006")
+    with SessionLocal.begin() as db:
+        reservation = db.get_one(AttemptReservation, sid)
+        assert reservation.status == "reserved"
+        db.delete(reservation)
     with pytest.raises(RuntimeError, match="jobs exist"):
         command.downgrade(config, "20261218_0005")
     with SessionLocal.begin() as db:

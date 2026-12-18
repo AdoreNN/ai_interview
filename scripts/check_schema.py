@@ -7,6 +7,8 @@ from sqlalchemy.engine import Inspector
 
 def check_keys(inspector: Inspector) -> None:
     for table, columns in (
+        ("attempt_balances", ["user_id"]),
+        ("attempt_reservations", ["session_id"]),
         ("session_revisions", ["session_id", "revision"]),
         ("session_creations", ["user_id", "idempotency_key"]),
     ):
@@ -25,7 +27,10 @@ def main() -> None:
     engine = create_engine(os.environ["DATABASE_URL"])
     inspector = inspect(engine)
     tables = set(inspector.get_table_names())
-    domain_tables = {"users", "sessions", "refresh_sessions", "session_revisions", "session_creations", "jobs"}
+    domain_tables = {
+        "users", "sessions", "refresh_sessions", "session_revisions", "session_creations", "jobs",
+        "attempt_balances", "attempt_reservations",
+    }
 
     if sys.argv[1] == "present":
         if not domain_tables.issubset(tables):

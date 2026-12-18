@@ -36,6 +36,7 @@ def test_openapi_contains_integrated_application_routes(client):
         "/api/v2/auth/sign-in",
         "/api/v2/auth/refresh",
         "/api/v2/auth/sign-out",
+        "/api/v2/billing/entitlements",
         "/api/v2/sessions",
         "/api/v2/sessions/{session_id}",
         "/api/v1/auth/sign-up",

@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.router import api_router
 from app.api.routes.auth_v2 import router as auth_v2_router
+from app.api.routes.billing_v2 import router as billing_v2_router
 from app.api.routes.health import router as health_router
 from app.api.routes.sessions_v2 import router as sessions_v2_router
 from app.core.config import get_settings
@@ -33,6 +34,7 @@ def create_app() -> FastAPI:
     application.include_router(health_router)
     application.include_router(api_router)
     application.include_router(auth_v2_router)
+    application.include_router(billing_v2_router)
     application.include_router(sessions_v2_router)
     return application
 

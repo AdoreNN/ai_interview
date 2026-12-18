@@ -6,7 +6,6 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-
 STATUS_CODES = {
     401: "authentication_failed",
     404: "not_found",
@@ -45,7 +44,13 @@ async def http_exception_handler(request: Request, exc: HTTPException) -> JSONRe
     message = exc.detail if isinstance(exc.detail, str) else "Request failed"
     headers = exc.headers or {}
     if request.url.path.startswith("/api/v2/"):
-        codes = {401: "unauthenticated", 404: "not_found", 409: "conflict", 429: "rate_limited"}
+        codes = {
+            401: "unauthenticated",
+            402: "entitlement_required",
+            404: "not_found",
+            409: "conflict",
+            429: "rate_limited",
+        }
         return v2_error(exc.status_code, codes.get(exc.status_code, "invalid_request"), message, headers)
     return JSONResponse(
         status_code=exc.status_code,
