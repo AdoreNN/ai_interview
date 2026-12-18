@@ -2,6 +2,7 @@
 .gitignore
 .venv
 .env
+.private-blobs
 .pytest_cache
 .ruff_cache
 .mypy_cache

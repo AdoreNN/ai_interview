@@ -18,7 +18,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/app/.venv/bin:${PATH}"
 
-RUN addgroup --system grillo && adduser --system --ingroup grillo --home /home/grillo grillo
+RUN addgroup --system grillo && adduser --system --ingroup grillo --home /home/grillo grillo \
+    && install -d -m 0700 -o grillo -g grillo /var/lib/grillo/blobs
 
 WORKDIR /app
 COPY --from=builder --chown=grillo:grillo /app/.venv /app/.venv

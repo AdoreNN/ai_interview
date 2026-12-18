@@ -1,3 +1,5 @@
+import pytest
+
 from app.schemas.resume import ResumeParseResponse
 
 from tests.test_sessions import VALID_SESSION, auth, register
@@ -68,3 +70,19 @@ def test_resume_upload_validates_type_and_ownership(client, monkeypatch):
     )
     assert wrong_type.status_code == 422
     assert foreign.status_code == 404
+
+
+def test_oversized_pdf_is_rejected_before_parsing(client, monkeypatch):
+    user = register(client, "large-resume@example.com")
+    session = create_session(client, user["access_token"])
+
+    async def parse(*_):
+        pytest.fail("The parser must not receive an oversized file")
+
+    monkeypatch.setattr("app.api.routes.resumes.parse_resume", parse)
+    response = client.post(
+        f"/api/v1/sessions/{session['id']}/resume",
+        headers=auth(user["access_token"]),
+        files={"file": ("resume.pdf", b"%PDF-".ljust(6_000_000, b"0"), "application/pdf")},
+    )
+    assert response.status_code == 413

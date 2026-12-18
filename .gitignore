@@ -1,4 +1,5 @@
 .env
+.private-blobs/
 .venv/
 __pycache__/
 *.py[cod]

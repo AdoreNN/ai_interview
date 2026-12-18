@@ -1,4 +1,5 @@
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator
@@ -53,6 +54,7 @@ class Settings(LLMSettings):
     max_resume_bytes: int = Field(
         default=5_000_000, ge=1, le=20_000_000, validation_alias="MAX_RESUME_BYTES"
     )
+    blob_root: Path = Field(default=Path(".private-blobs"), validation_alias="BLOB_ROOT")
     # бюджет этапа в темах; уточняющие вопросы по теме считаются отдельно
     interview_hr_topics: int = Field(
         default=3, ge=0, le=10, validation_alias="INTERVIEW_HR_TOPICS"

@@ -5,7 +5,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import timedelta
 from threading import Event
-from time import monotonic
+from time import monotonic, time
 
 import httpx
 from sqlalchemy import DateTime, func, select
@@ -24,6 +24,7 @@ from app.models.interview_session import InterviewSession, SessionStatus
 from app.models.job import Job
 from app.schemas.interview_v2 import InterviewTurn
 from app.services.analyst import request_feedback
+from app.services.blobs import ORPHAN_TTL_SECONDS, get_blob_store
 from app.services.interview_state import current_interview
 from app.services.interviews_v2 import finish_interview, open_question, timeout_question
 from app.services.jobs import JobLease, claim_job, complete_job, fail_job
@@ -166,6 +167,22 @@ def _failure(exc: Exception) -> tuple[Error, bool]:
     ), temporary
 
 
+def _terminal_blob(db: Session, lease: JobLease) -> bool:
+    return "blob" in lease.payload and db.scalar(
+        select(Job.status).where(Job.id == lease.job_id)
+    ) in ("succeeded", "failed")
+
+
+def _delete_blob(job_id: uuid.UUID, payload: dict) -> None:
+    metadata = payload.get("blob")
+    if not isinstance(metadata, dict) or not isinstance(metadata.get("object_key"), str):
+        return
+    try:
+        get_blob_store().delete(job_id, metadata["object_key"])
+    except (OSError, ValueError) as exc:
+        logger.warning("job_id=%s blob_cleanup_error=%s", job_id, type(exc).__name__)
+
+
 def _record_failure(lease: JobLease, exc: Exception) -> None:
     error, temporary = _failure(exc)
     with SessionLocal.begin() as db:
@@ -174,6 +191,9 @@ def _record_failure(lease: JobLease, exc: Exception) -> None:
             now = db.execute(select(func.clock_timestamp(type_=DateTime(timezone=True)))).scalar_one()
             retry_at = now + RETRY_DELAY
         accepted = fail_job(db, lease, error, retry_at=retry_at)
+        delete_blob = _terminal_blob(db, lease)
+    if delete_blob:
+        _delete_blob(lease.job_id, lease.payload)
     logger.warning(
         "job_id=%s trace_id=%s failure=%s recorded=%s",
         lease.job_id,
@@ -185,8 +205,13 @@ def _record_failure(lease: JobLease, exc: Exception) -> None:
 
 def process_one(handlers: Mapping[str, Callable[[JobLease], JobOutput]] = HANDLERS) -> bool:
     lease_for = timedelta(seconds=max(2 * INTERVIEWER_TIMEOUT_SECONDS, get_settings().analyst_timeout) + 30)
+    exhausted_blob_jobs: list[Job] = []
     with SessionLocal.begin() as db:
-        lease = claim_job(db, lease_for, job_types=handlers.keys())
+        lease = claim_job(
+            db, lease_for, job_types=handlers.keys(), exhausted_blob_jobs=exhausted_blob_jobs,
+        )
+    for job in exhausted_blob_jobs:
+        _delete_blob(job.id, job.payload)
     if lease is None:
         return False
 
@@ -208,6 +233,9 @@ def process_one(handlers: Mapping[str, Callable[[JobLease], JobOutput]] = HANDLE
         )
         if accepted:
             output.publish(db)
+        delete_blob = _terminal_blob(db, lease)
+    if delete_blob:
+        _delete_blob(lease.job_id, lease.payload)
     logger.info(
         "job_id=%s job_type=%s published=%s duration_seconds=%.3f",
         lease.job_id,
@@ -228,7 +256,15 @@ def main() -> None:
 
     signal.signal(signal.SIGTERM, request_stop)
     signal.signal(signal.SIGINT, request_stop)
+    next_cleanup = 0.0
     while not stop.is_set():
+        if monotonic() >= next_cleanup:
+            next_cleanup = monotonic() + 60
+            try:
+                with SessionLocal() as db:
+                    get_blob_store().prune(db, cutoff=time() - ORPHAN_TTL_SECONDS)
+            except (OSError, SQLAlchemyError) as exc:
+                logger.warning("blob_cleanup_error=%s", type(exc).__name__)
         try:
             if process_one():
                 continue

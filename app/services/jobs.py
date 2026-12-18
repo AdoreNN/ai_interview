@@ -102,6 +102,7 @@ def claim_job(
     lease_for: timedelta,
     *,
     job_types: Collection[str] | None = None,
+    exhausted_blob_jobs: list[Job] | None = None,
 ) -> JobLease | None:
     if lease_for <= timedelta(0):
         raise ValueError("Lease duration must be positive")
@@ -137,6 +138,8 @@ def claim_job(
                 _terminal_error("dependency_unavailable", "Job attempt budget exhausted"),
                 session,
             )
+            if exhausted_blob_jobs is not None and "blob" in job.payload:
+                exhausted_blob_jobs.append(job)
             continue
 
         token = uuid.uuid4()

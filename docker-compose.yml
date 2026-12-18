@@ -45,6 +45,7 @@ services:
       RESUME_PARSER_URL: http://resume-parser:8000
       ANALYST_URL: http://analyst:8000
       MAX_RESUME_BYTES: ${MAX_RESUME_BYTES:-5000000}
+      BLOB_ROOT: /var/lib/grillo/blobs
       INTERVIEW_HR_TOPICS: ${INTERVIEW_HR_TOPICS:-3}
       INTERVIEW_TECH_TOPICS: ${INTERVIEW_TECH_TOPICS:-4}
       INTERVIEW_MANAGER_TOPICS: ${INTERVIEW_MANAGER_TOPICS:-3}
@@ -57,6 +58,8 @@ services:
       GIGACHAT_VERIFY_SSL: ${GIGACHAT_VERIFY_SSL:-false}
     ports:
       - "${BACKEND_PORT:-8000}:8000"
+    volumes:
+      - private_blobs:/var/lib/grillo
     depends_on:
       db:
         condition: service_healthy
@@ -91,6 +94,9 @@ services:
       ANALYST_URL: http://analyst:8000
       ANALYST_TIMEOUT: ${ANALYST_TIMEOUT:-90}
       INTERVIEWERS_URL: http://interviewers:8000
+      BLOB_ROOT: /var/lib/grillo/blobs
+    volumes:
+      - private_blobs:/var/lib/grillo
     depends_on:
       backend:
         condition: service_healthy
@@ -186,6 +192,7 @@ services:
 
 volumes:
   postgres_data:
+  private_blobs:
 
 networks:
   grillo:
