@@ -12,56 +12,42 @@ from app.models.job import Job
 from app.models.session_revision import SessionRevision
 from app.services.jobs import enqueue_job
 from app.worker import JobOutput, process_one
+from tests.test_auth_v2 import FIXTURES
 from tests.test_jobs import EARLIER
 from tests.test_jobs import session_id as session_id
 
-REPORT = {
-    "stats": {"answered_questions": 1},
-    "feedback": {
-        "summary": "Уверенный ответ",
-        "strengths": ["SQL"],
-        "weaknesses": [],
-        "recommendations": [],
-    },
-}
-
-
 @pytest.fixture
 def report_job(session_id):
-    snapshot = {
-        "session_id": str(session_id),
-        "finished": True,
-        "messages": [{"role": "user", "content": "Индекс ускорил запрос"}],
-        "final_feedback": {"skill_averages": {"tech.sql": 8}},
-    }
+    snapshot = {**FIXTURES["analyst-input"], "session_id": str(session_id)}
     with SessionLocal.begin() as db:
         session = db.get_one(InterviewSession, session_id)
         session.status = SessionStatus.COMPLETED
-        session.interview_state = snapshot
-        db.add(SessionRevision(session_id=session_id, revision=1, state=snapshot))
-        return enqueue_job(
+        job = enqueue_job(
             db,
             session_id=session_id,
             job_type="finalize_report",
             dedupe_key="report-1",
-            payload={"interview": snapshot},
+            payload={"report": snapshot},
             revision=1,
             max_attempts=2,
-        ).id
+        )
+        db.add(SessionRevision(session_id=session_id, revision=1, state={"report_job_id": str(job.id)}))
+        return job.id
 
 
 def test_worker_retries_503_then_publishes_once(report_job, session_id, monkeypatch):
     codes = iter([503, 200])
     inputs = []
+    report = {**FIXTURES["three-axis-report"], "session_id": str(session_id)}
 
     def post(url, *, json, headers, timeout):
         assert engine.pool.checkedout() == 0
         with SessionLocal() as db:
             assert db.get_one(Job, report_job).status == "running"
-        assert url.endswith("/v1/feedback") and timeout > 0
+        assert url.endswith("/internal/v2/analysis/reports") and timeout > 0
         assert headers["Authorization"].startswith("Bearer ")
         inputs.append(json)
-        return httpx.Response(next(codes), json=REPORT, request=httpx.Request("POST", url))
+        return httpx.Response(next(codes), json=report, request=httpx.Request("POST", url))
 
     monkeypatch.setattr("app.services.analyst.httpx.post", post)
     assert process_one()
@@ -82,26 +68,28 @@ def test_worker_retries_503_then_publishes_once(report_job, session_id, monkeypa
             "resource_type": "report",
             "resource_id": str(session_id),
             "href": f"/api/v2/sessions/{session_id}/report",
-        }
-        assert db.get_one(InterviewSession, session_id).interview_state["final_feedback"] == {
-            "skill_averages": {"tech.sql": 8},
-            "analyst": REPORT,
+            "report": report,
         }
 
 
 @pytest.mark.parametrize(
-    ("status", "attempts", "error_code"),
+    ("status", "fixture", "attempts", "error_code"),
     [
-        (422, 1, "invalid_request"),
-        (503, 2, "dependency_unavailable"),
+        (422, None, 1, "invalid_request"),
+        (503, None, 2, "dependency_unavailable"),
+        (200, "missing-axis", 1, "dependency_unavailable"),
+        (200, "unsupported-score", 1, "dependency_unavailable"),
+        (200, "report-rejects-unsupported-quote", 1, "dependency_unavailable"),
+        (200, "report-rejects-wrong-average", 1, "dependency_unavailable"),
     ],
 )
 def test_failure_respects_retry_budget(
-    report_job, session_id, monkeypatch, status, attempts, error_code
+    report_job, session_id, monkeypatch, status, fixture, attempts, error_code
 ):
     def post(url, **_):
+        body = {**FIXTURES[fixture], "session_id": str(session_id)} if fixture else {"private": "do not persist"}
         return httpx.Response(
-            status, json={"private": "do not persist"}, request=httpx.Request("POST", url)
+            status, json=body, request=httpx.Request("POST", url)
         )
 
     monkeypatch.setattr("app.services.analyst.httpx.post", post)
@@ -117,10 +105,6 @@ def test_failure_respects_retry_budget(
         job = db.get_one(Job, report_job)
         assert job.status == "failed" and job.attempts == attempts and job.result is None
         assert job.error["code"] == error_code and "do not persist" not in job.error["message"]
-        assert (
-            "analyst"
-            not in db.get_one(InterviewSession, session_id).interview_state["final_feedback"]
-        )
 
 
 def test_invalid_snapshot_is_terminal_and_other_job_types_are_left_queued(
@@ -163,7 +147,8 @@ def test_worker_discards_result_after_revision_change_or_expiry(
                 db.get_one(Job, report_job).lease_expires_at = EARLIER
             else:
                 db.add(SessionRevision(session_id=session_id, revision=2, state={"updated": True}))
-        return httpx.Response(200, json=REPORT, request=httpx.Request("POST", url))
+        report = {**FIXTURES["three-axis-report"], "session_id": str(session_id)}
+        return httpx.Response(200, json=report, request=httpx.Request("POST", url))
 
     monkeypatch.setattr("app.services.analyst.httpx.post", post)
     assert process_one()
@@ -174,10 +159,6 @@ def test_worker_discards_result_after_revision_change_or_expiry(
             assert job.status == "running"
         else:
             assert job.status == "failed" and job.error["code"] == "conflict"
-        assert (
-            "analyst"
-            not in db.get_one(InterviewSession, session_id).interview_state["final_feedback"]
-        )
 
 
 def test_new_upload_is_not_replaced_by_old_result(session_id):
@@ -234,7 +215,7 @@ def test_publication_rolls_back_job_and_resource_together(report_job, session_id
     with SessionLocal() as db:
         job = db.get_one(Job, report_job)
         assert job.status == "running" and job.result is None
-        assert db.get_one(InterviewSession, session_id).interview_state["finished"]
+        assert db.get_one(InterviewSession, session_id).interview_state is None
 
 
 def test_worker_loop_recovers_from_database_error(monkeypatch):

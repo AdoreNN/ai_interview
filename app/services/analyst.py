@@ -4,9 +4,25 @@ import httpx
 from fastapi import HTTPException, status
 
 from app.core.config import get_settings
+from app.schemas.report import Report, ReportRequest
 from grillo_service_auth import service_headers
 
 logger = logging.getLogger(__name__)
+
+
+def request_report(snapshot: ReportRequest) -> Report:
+    settings = get_settings()
+    response = httpx.post(
+        f"{settings.analyst_url.rstrip('/')}/internal/v2/analysis/reports",
+        json=snapshot.model_dump(mode="json", exclude_unset=True),
+        headers=service_headers("analyst"),
+        timeout=settings.analyst_timeout,
+    )
+    response.raise_for_status()
+    report = Report.model_validate(response.json())
+    if not report.matches(snapshot):
+        raise ValueError("Report does not match the interview snapshot")
+    return report
 
 
 def request_feedback(state: dict) -> dict:

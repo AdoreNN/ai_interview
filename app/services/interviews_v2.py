@@ -23,16 +23,18 @@ from app.schemas.interview_v2 import (
     Stage,
     UserTurn,
 )
+from app.schemas.report import ReportRequest
 from app.services.attempts import release_attempt, reserve_attempt, spend_attempt
 from app.services.interview_state import current_interview, save_interview
 from app.services.jobs import enqueue_job
+from app.services.reports import enqueue_report
 from app.services.sessions import selected_context_jobs
 
 
 def mutate_interview[ResponseT: BaseModel](
     db: Session,
     session: InterviewSession,
-    operation: Literal["start", "turn", "cancel"],
+    operation: Literal["start", "turn", "cancel", "retry_report"],
     key: str,
     model: type[ResponseT],
     apply: Callable[[], ResponseT],
@@ -264,40 +266,16 @@ def open_question(
 
 def finish_interview(db: Session, interview: Interview, snapshot: dict) -> None:
     session = _lock_session(db, interview.session_id)
+    request = ReportRequest.model_validate({
+        "session_id": interview.session_id,
+        "target_position": snapshot["target_position"],
+        "level": snapshot["level"],
+        "mode": snapshot["mode"],
+        "turns": [turn.model_dump() for turn in interview.turns],
+        "evidence": snapshot["context"].get("portfolio", {}).get("evidence", []),
+    })
     release_attempt(db, session.id)
-    revision = interview.revision + 1
-    messages = []
-    evaluations = []
-    for turn in interview.turns:
-        messages.append({"role": "assistant", "content": turn.question.prompt})
-        if turn.answer is not None:
-            messages.append({"role": "user", "content": turn.answer})
-        if turn.score is not None:
-            evaluations.append({
-                "skill": f"{turn.question.stage}.{turn.question.topic}",
-                "score": turn.score,
-                "reason": turn.reason or "",
-            })
-    report = enqueue_job(
-        db,
-        session_id=session.id,
-        job_type="finalize_report",
-        dedupe_key=str(revision),
-        revision=revision,
-        payload={"interview": {
-            "session_id": str(session.id),
-            "revision": revision,
-            "finished": True,
-            "target_position": snapshot["target_position"],
-            "experience_level": snapshot["level"],
-            "turns": [turn.model_dump(mode="json") for turn in interview.turns],
-            "messages": messages,
-            "evaluation_log": evaluations,
-        }},
-    )
-    save_interview(db, session, interview.model_copy(update={
-        "revision": revision, "report_job_id": report.id, "report_status": "pending",
-    }))
+    enqueue_report(db, session, interview, {"report": request.model_dump(mode="json", exclude_unset=True)})
 
 
 def timeout_question(db: Session, session_id: uuid.UUID, question_id: uuid.UUID) -> None:

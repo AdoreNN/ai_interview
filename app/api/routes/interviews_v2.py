@@ -1,11 +1,15 @@
 import uuid
-from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter
 
-from app.api.dependencies import DbSession, V2User
+from app.api.dependencies import (
+    DbSession,
+    EmptyBody,
+    LockedSession,
+    MutationKey,
+    V2User,
+)
 from app.core.errors import error_responses
-from app.models.interview_session import InterviewSession
 from app.schemas.interview_v2 import Interview, JobResponse, UserTurn
 from app.services.interview_state import read_interview
 from app.services.interviews_v2 import (
@@ -17,28 +21,6 @@ from app.services.interviews_v2 import (
 from app.services.sessions import get_interview_session
 
 router = APIRouter(prefix="/api/v2/sessions/{session_id}/interview", tags=["interviews"])
-MutationKey = Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=128)]
-
-
-def lock_owned_session(session_id: uuid.UUID, db: DbSession, user: V2User) -> InterviewSession:
-    return get_interview_session(db, user, session_id, api_version=2, lock=True)
-
-
-LockedSession = Annotated[InterviewSession, Depends(lock_owned_session)]
-
-
-async def require_empty_body(request: Request) -> None:
-    if not (await request.body()).strip():
-        return
-    try:
-        if await request.json() == {}:
-            return
-    except ValueError:
-        pass
-    raise HTTPException(422, "Request body must be empty")
-
-
-EmptyBody = Annotated[None, Depends(require_empty_body)]
 
 
 @router.get("", operation_id="getInterview", responses=error_responses(401, 404))

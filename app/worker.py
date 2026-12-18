@@ -23,9 +23,10 @@ from app.db.session import SessionLocal
 from app.models.interview_session import InterviewSession, SessionStatus
 from app.models.job import Job
 from app.schemas.interview_v2 import InterviewTurn
-from app.services.analyst import request_feedback
+from app.schemas.report import ReportRequest
+from app.services.analyst import request_report
 from app.services.blobs import ORPHAN_TTL_SECONDS, get_blob_store
-from app.services.interview_state import current_interview
+from app.services.interview_state import current_interview, interview_start_snapshot
 from app.services.interviews_v2 import finish_interview, open_question, timeout_question
 from app.services.jobs import JobLease, claim_job, complete_job, fail_job
 from grillo_service_auth import service_secret
@@ -40,40 +41,52 @@ class InvalidJobInput(ValueError):
 
 @dataclass(frozen=True)
 class JobOutput:
-    result: dict[str, str]
-    publish: Callable[[Session], None]
+    result: dict
+    publish: Callable[[Session], None] | None = None
     is_current: Callable[[Session, Job], bool] | None = None
 
 
 def finalize_report(lease: JobLease) -> JobOutput:
-    snapshot = lease.payload.get("interview")
-    if (
-        lease.revision is None
-        or not isinstance(snapshot, dict)
-        or snapshot.get("session_id") != str(lease.session_id)
-        or snapshot.get("finished") is not True
-    ):
-        raise InvalidJobInput("A finished interview snapshot is required")
+    try:
+        snapshot = lease.payload.get("report")
+        if snapshot is None:
+            legacy = lease.payload["interview"]
+            if legacy["finished"] is not True:
+                raise ValueError("Interview is unfinished")
+            with SessionLocal() as db:
+                start = interview_start_snapshot(db, lease.session_id)
+            if start is None:
+                raise ValueError("Missing frozen interview context")
+            snapshot = {
+                "session_id": legacy["session_id"],
+                "target_position": legacy["target_position"],
+                "level": legacy["experience_level"],
+                "turns": legacy["turns"],
+                "mode": start["mode"],
+                "evidence": start["context"].get("portfolio", {}).get("evidence", []),
+            }
+        request = ReportRequest.model_validate(snapshot)
+        if lease.revision is None or request.session_id != lease.session_id:
+            raise ValueError("Snapshot belongs to another job")
+    except (KeyError, TypeError, ValueError) as exc:
+        raise InvalidJobInput("A finished interview snapshot is required") from exc
 
-    report = request_feedback(snapshot)
+    report = request_report(request)
 
     def is_current(db: Session, job: Job) -> bool:
         session = db.get_one(InterviewSession, job.session_id)
-        return session.api_version == 2 and session.status == SessionStatus.COMPLETED
-
-    def publish(db: Session) -> None:
-        session = db.get_one(InterviewSession, lease.session_id)
-        state = session.interview_state or snapshot
-        feedback = state.get("final_feedback") or {}
-        session.interview_state = {**state, "final_feedback": {**feedback, "analyst": report}}
+        return (
+            session.api_version == 2 and session.status == SessionStatus.COMPLETED
+            and current_interview(db, session).report_job_id == job.id
+        )
 
     return JobOutput(
         result={
             "resource_type": "report",
             "resource_id": str(lease.session_id),
             "href": f"/api/v2/sessions/{lease.session_id}/report",
+            "report": report.model_dump(mode="json", exclude_unset=True),
         },
-        publish=publish,
         is_current=is_current,
     )
 
@@ -97,10 +110,8 @@ def interview_turn(lease: JobLease) -> JobOutput:
             or interview.turn_job.job_id != lease.job_id
         ):
             return JobOutput(result, lambda db: None, is_current=lambda db, job: False)
-        snapshot = lease.payload if lease.job_type == "start_interview" else db.scalar(
-            select(Job.payload).where(
-                Job.session_id == lease.session_id, Job.job_type == "start_interview", Job.dedupe_key == "start"
-            )
+        snapshot = lease.payload if lease.job_type == "start_interview" else interview_start_snapshot(
+            db, lease.session_id,
         )
 
     if snapshot is None:
@@ -231,7 +242,7 @@ def process_one(handlers: Mapping[str, Callable[[JobLease], JobOutput]] = HANDLE
             output.result,
             is_current=(lambda job: check(db, job)) if check else None,
         )
-        if accepted:
+        if accepted and output.publish is not None:
             output.publish(db)
         delete_blob = _terminal_blob(db, lease)
     if delete_blob:

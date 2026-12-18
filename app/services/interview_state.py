@@ -1,3 +1,6 @@
+from typing import Literal
+from uuid import UUID
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -8,6 +11,22 @@ from app.schemas.interview_v2 import Interview, JobPointer
 from app.services.attempts import release_attempt
 
 TURN_JOB_TYPES = ("start_interview", "advance_interview")
+
+
+def interview_start_snapshot(db: Session, session_id: UUID) -> dict | None:
+    return db.scalar(
+        select(Job.payload).where(
+            Job.session_id == session_id, Job.job_type == "start_interview", Job.dedupe_key == "start"
+        )
+    )
+
+
+def report_status(job: Job) -> Literal["ready", "pending", "failed"]:
+    if job.status == "succeeded" and (job.result or {}).get("report") is not None:
+        return "ready"
+    if job.status in ("queued", "running"):
+        return "pending"
+    return "failed"
 
 
 def current_interview(db: Session, session: InterviewSession) -> Interview:
@@ -100,10 +119,7 @@ def read_interview(db: Session, session: InterviewSession) -> Interview:
             if transcript and transcript.job_type == "transcribe"
             else None,
             "report_job_id": report.id if report and report.job_type == "finalize_report" else None,
-            "report_status": {"succeeded": "ready", "failed": "failed"}.get(
-                report.status, "pending"
-            )
-            if report and report.job_type == "finalize_report"
+            "report_status": report_status(report) if report and report.job_type == "finalize_report"
             else "not_requested",
         }
     )

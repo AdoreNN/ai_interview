@@ -13,10 +13,9 @@ from app.models.interview_session import InterviewSession
 from app.models.job import Job
 from app.worker import process_one
 from tests import test_interviews_v2 as interview_tests
-from tests.test_auth_v2 import FIXTURES
+from tests.test_auth_v2 import FIXTURES, check_error
 from tests.test_interviews_v2 import START_KEY, create_session, current, post
 from tests.test_jobs import EARLIER
-from tests.test_worker import REPORT
 
 owner = interview_tests.owner
 session_id = interview_tests.session_id
@@ -45,24 +44,66 @@ def _process_with_due_next_question(monkeypatch):
 
 
 def _check_report(client, owner, finished, monkeypatch):
+    session_url = f"/api/v2/sessions/{finished.session_id}"
+    report_url = f"{session_url}/report"
+    first_job_url = f"/api/v2/jobs/{finished.report_job_id}"
+    retry_headers = {**owner, "Idempotency-Key": "retry-failed-report"}
+    balance = client.get("/api/v2/billing/entitlements", headers=owner).json()
     with SessionLocal() as db:
-        report = db.scalars(select(Job).where(Job.job_type == "finalize_report")).one()
-        assert report.id == finished.report_job_id and report.revision == finished.revision
-        data = report.payload["interview"]
-        assert data["revision"] == finished.revision and data["finished"]
+        job = db.scalars(select(Job).where(Job.job_type == "finalize_report")).one()
+        assert job.id == finished.report_job_id and job.revision == finished.revision
+        data = job.payload["report"]
         assert data["turns"] == [turn.model_dump(mode="json") for turn in finished.turns]
-        assert len(data["evaluation_log"]) == 3
+        assert data["evidence"] == FIXTURES["portfolio-source"]["evidence"]
         assert db.get_one(AttemptReservation, finished.session_id).status == "spent"
 
-    def feedback(snapshot):
-        assert snapshot == data
-        return REPORT
+    expected = {**FIXTURES["report-ready"], "session_id": str(finished.session_id)}
+    quote = {
+        "answer_message_id": data["turns"][0]["answer_message_id"],
+        "quote": data["turns"][0]["answer"],
+    }
+    expected["axes"] = [{**axis, "evidence": [quote]} for axis in expected["axes"]]
+    codes = iter([422, 200])
 
-    monkeypatch.setattr("app.worker.request_feedback", feedback)
+    def send(url, *, json, headers, timeout):
+        assert engine.pool.checkedout() == 0
+        assert url.endswith("/internal/v2/analysis/reports") and timeout > 0
+        assert headers["Authorization"].startswith("Bearer ")
+        assert json == data
+        running = client.get(report_url, headers=owner)
+        assert running.status_code == 202 and running.json()["status"] == "running"
+        return httpx.Response(next(codes), json=expected, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr("app.services.analyst.httpx.post", send)
+    pending = client.get(report_url, headers=owner)
+    assert pending.status_code == 202
+    assert pending.json() == client.get(first_job_url, headers=owner).json()
     assert process_one()
-    assert not process_one()
-    response = client.get(f"/api/v2/sessions/{finished.session_id}/interview", headers=owner)
-    assert response.json()["report_status"] == "ready"
+    failed = client.get(report_url, headers=owner)
+    check_error(failed, 409, "conflict")
+    assert first_job_url in failed.headers["link"]
+    assert client.get(first_job_url, headers=owner).json()["status"] == "failed"
+    assert client.get(f"{session_url}/interview", headers=owner).json()["report_job_id"] == str(finished.report_job_id)
+
+    retry = client.post(f"{report_url}/retry", headers=retry_headers)
+    assert retry.status_code == 202 and retry.json()["job_id"] != str(finished.report_job_id)
+    assert client.get(report_url, headers=owner).json() == retry.json()
+    check_error(client.post(f"{report_url}/retry", headers={**owner, "Idempotency-Key": "another-retry"}), 409, "conflict")
+    assert process_one()
+    ready = client.get(report_url, headers=owner)
+    assert ready.status_code == 200 and ready.json() == expected
+    assert client.post(f"{report_url}/retry", headers=retry_headers).json() == retry.json()
+    report_job = client.get(f"/api/v2/jobs/{retry.json()['job_id']}", headers=owner).json()
+    assert report_job["result"] == {
+        "resource_type": "report", "resource_id": str(finished.session_id), "href": report_url,
+    }
+    state = client.get(f"{session_url}/interview", headers=owner).json()
+    assert state["report_status"] == "ready" and state["report_job_id"] == retry.json()["job_id"]
+    assert client.get("/api/v2/billing/entitlements", headers=owner).json() == balance
+    with SessionLocal() as db:
+        jobs = db.scalars(select(Job).where(Job.job_type == "finalize_report")).all()
+        assert len(jobs) == 2 and all(job.payload == {"report": data} for job in jobs)
+        assert db.get_one(AttemptReservation, finished.session_id).status == "spent"
 
 
 def test_worker_progresses_all_stages_and_queues_one_report(
