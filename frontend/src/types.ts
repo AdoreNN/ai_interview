@@ -1,10 +1,10 @@
-import type { Session } from "./api-v2.generated";
+import type { Interview, Session } from "./api-v2.generated";
 
 export type ExperienceLevel = Session["level"];
 export type SessionStatus = Session["status"];
 export type InterviewSession = Pick<Session,
   "session_id" | "title" | "target_position" | "level" | "status" | "mode" | "answer_limit_seconds"
-> & { has_resume: boolean; portfolio_ready?: boolean };
+> & { has_resume: boolean; portfolio_ready?: boolean; context?: Pick<Session, "resume_job" | "portfolio_job"> };
 
 export interface ChatMessage {
   role: "user" | "assistant";
@@ -46,10 +46,11 @@ export interface InterviewProgress {
   stages: StageProgress[];
 }
 
-export interface InterviewResponse {
+export interface InterviewResponse extends Partial<Pick<Interview,
+  "question" | "turn_job" | "transcription_job" | "report_status" | "report_job_id"
+>> {
   status: SessionStatus;
   current_question: string | null;
-  question_id?: string;
   final_feedback: {
     skill_averages?: Record<string, number>;
     weaknesses?: string[];

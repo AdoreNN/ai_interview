@@ -1139,6 +1139,43 @@ kbd {
   text-align: center;
 }
 
+.interview-controls {
+  display: flex;
+  width: min(780px, calc(100% - 40px));
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  margin: 0 auto;
+}
+
+.interview-controls > button,
+.interview-controls > div:not(:empty) {
+  margin-bottom: 12px;
+}
+
+.answer-timer,
+.job-status {
+  display: block;
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.answer-timer {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.job-status--failed {
+  color: #ffaaa3;
+}
+
+.job-status > span {
+  display: block;
+}
+
 .completion-bar {
   display: flex;
   width: min(760px, calc(100% - 40px));
@@ -1649,6 +1686,7 @@ kbd {
   .sidebar,
   .topbar,
   .progress-strip,
+  .interview-controls,
   .completion-bar,
   .composer-wrap {
     display: none !important;

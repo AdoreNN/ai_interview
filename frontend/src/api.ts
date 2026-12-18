@@ -21,7 +21,9 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
 
   let response: Response;
   try {
-    response = await fetch(`${API_ROOT}${path}`, { ...options, headers, credentials: "include" });
+    response = await fetch(`${API_ROOT}${path}`, {
+      signal: AbortSignal.timeout(15_000), ...options, headers, credentials: "include",
+    });
   } catch {
     throw new ApiError("Не удалось связаться с сервером.", 0);
   }
@@ -106,20 +108,9 @@ export const api = {
   getSession: (id: string) => authorized<Session>(`/sessions/${id}`),
   createSession: (payload: SessionCreate, key: string) => mutate<Session>("/sessions", key, payload),
   getInterview: (id: string) => authorized<Interview>(`/sessions/${id}/interview`),
+  getJob: (id: string) => authorized<Job>(`/jobs/${id}`),
   startInterview: (id: string, key: string) => mutate<Job>(`/sessions/${id}/interview/start`, key),
   answerInterview: (id: string, payload: UserTurn, key: string) =>
     mutate<Job>(`/sessions/${id}/interview/turns`, key, payload),
+  cancelInterview: (id: string, key: string) => mutate<Interview>(`/sessions/${id}/interview/cancel`, key),
 };
-
-export async function readTurn(sessionId: string, jobId: string): Promise<Interview> {
-  const userId = access?.user_id;
-  for (let attempt = 0; attempt < 200; attempt += 1) {
-    if (access?.user_id !== userId) throw new ApiError("Войдите снова.", 401);
-    const job = await authorized<Job>(`/jobs/${jobId}`);
-    if (access?.user_id !== userId) throw new ApiError("Войдите снова.", 401);
-    if (job.status === "succeeded") return api.getInterview(sessionId);
-    if (job.status === "failed") throw new ApiError(job.error?.message ?? "Ход не удалось обработать.", 409);
-    await new Promise((resolve) => window.setTimeout(resolve, 750));
-  }
-  throw new ApiError("Обработка продолжается. Откройте сессию ещё раз, чтобы обновить состояние.", 408);
-}

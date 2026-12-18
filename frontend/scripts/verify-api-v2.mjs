@@ -38,8 +38,8 @@ async function setup(t, respond) {
     if (original) Object.defineProperty(globalThis, "localStorage", original);
     else delete globalThis.localStorage;
   });
-  const { api, ApiError, readTurn } = await import(`${moduleUrl}#${encodeURIComponent(t.name)}`);
-  return { api, ApiError, readTurn, calls, storage };
+  const { api, ApiError } = await import(`${moduleUrl}#${encodeURIComponent(t.name)}`);
+  return { api, ApiError, calls, storage };
 }
 
 test("v2 registration, list, pagination, create, and logout use the shared contract", async (t) => {
@@ -107,16 +107,63 @@ test("accepted v2 turns use a question ID and read the resulting interview", asy
   const responses = [
     Response.json(fixtures["refreshToken-token"]),
     Response.json(fixtures["queued-job"], { status: 202 }),
-    Response.json(fixtures["finished-job-resource"]),
     Response.json(fixtures["interview-active"]),
   ];
-  const { api, readTurn, calls } = await setup(t, () => responses.shift());
+  const { api, calls } = await setup(t, () => responses.shift());
   await api.restore();
   const sessionId = fixtures["interview-active"].session_id;
   const job = await api.answerInterview(sessionId, fixtures["interview-answer"], "answer-v2-test");
-  assert.deepEqual(await readTurn(sessionId, job.job_id), fixtures["interview-active"]);
+  assert.deepEqual(job, fixtures["queued-job"]);
+  assert.deepEqual(await api.getInterview(sessionId), fixtures["interview-active"]);
   assert.equal(calls[1].path, `/api/v2/sessions/${sessionId}/interview/turns`);
   assert.equal(calls[1].key, "answer-v2-test");
   assert.deepEqual(calls[1].body, fixtures["interview-answer"]);
-  assert.equal(calls[2].path, `/api/v2/jobs/${job.job_id}`);
+  assert.equal(calls[2].path, `/api/v2/sessions/${sessionId}/interview`);
+});
+
+test("recovery reads context, the saved deadline and a terminal error from its Job", async (t) => {
+  const responses = [
+    Response.json(fixtures["refreshToken-token"]),
+    Response.json(fixtures["context-recovery"]),
+    Response.json(fixtures["interview-active"]),
+    Response.json(fixtures["turn-failure-recovery"]),
+    Response.json(fixtures["job-failure"]),
+  ];
+  const { api, calls } = await setup(t, () => responses.shift());
+  await api.restore();
+  const sessionId = fixtures["interview-active"].session_id;
+  assert.deepEqual(await api.getSession(sessionId), fixtures["context-recovery"]);
+  assert.deepEqual(await api.getInterview(sessionId), fixtures["interview-active"]);
+  const failed = await api.getInterview(sessionId);
+  assert.equal(failed.status, "failed");
+  assert.deepEqual((await api.getJob(failed.turn_job.job_id)).error, fixtures["job-failure"].error);
+  assert.deepEqual(calls.slice(1).map(({ path }) => path), [
+    `/api/v2/sessions/${sessionId}`,
+    `/api/v2/sessions/${sessionId}/interview`,
+    `/api/v2/sessions/${sessionId}/interview`,
+    `/api/v2/jobs/${failed.turn_job.job_id}`,
+  ]);
+});
+
+test("a late answer returns the shared error and cancellation uses its own key", async (t) => {
+  const responses = [
+    Response.json(fixtures["refreshToken-token"]),
+    Response.json(fixtures["deadline-conflict"], { status: 409 }),
+    Response.json(fixtures["interview-cancelled"]),
+  ];
+  const { api, ApiError, calls } = await setup(t, () => responses.shift());
+  await api.restore();
+  const sessionId = fixtures["interview-active"].session_id;
+  await assert.rejects(api.answerInterview(sessionId, fixtures["interview-answer"], "late-v2-test"), (error) =>
+    error instanceof ApiError && error.status === 409 && error.message === fixtures["deadline-conflict"].message,
+  );
+  assert.deepEqual(await api.cancelInterview(sessionId, "cancel-v2-test"), fixtures["interview-cancelled"]);
+  assert.deepEqual(calls[2], {
+    path: `/api/v2/sessions/${sessionId}/interview/cancel`,
+    method: "POST",
+    token: `Bearer ${fixtures["refreshToken-token"].access_token}`,
+    key: "cancel-v2-test",
+    credentials: "include",
+    body: undefined,
+  });
 });

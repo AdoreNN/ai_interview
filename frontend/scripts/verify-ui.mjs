@@ -14,6 +14,8 @@ const requiredApiPaths = [
   "/auth/sign-out",
   "/interview/start",
   "/interview/turns",
+  "/interview/cancel",
+  "/jobs/",
 ];
 
 for (const path of requiredApiPaths) {
