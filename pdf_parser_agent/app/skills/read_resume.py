@@ -57,8 +57,8 @@ def _extract_text(pdf_bytes: bytes) -> str:
 def read_resume(pdf_bytes: bytes) -> tuple[ParsedResume, str]:
     """Возвращает разобранные данные резюме и исходный текст (нужен skill'у генерации вопросов)."""
     resume_text = _extract_text(pdf_bytes)
-    llm = get_llm(temperature=0.2).with_structured_output(ParsedResume)
-    result = llm.invoke(SYSTEM_PROMPT.format(resume_text=resume_text))
+    llm = get_llm().with_structured_output(ParsedResume)
+    result = llm.invoke(SYSTEM_PROMPT.format(resume_text=resume_text), temperature=0.2)
     if result is None:
         raise ResumeReadError("LLM не вернула структурированный результат")
     return result, resume_text

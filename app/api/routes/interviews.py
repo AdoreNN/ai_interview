@@ -1,8 +1,9 @@
 import uuid
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Response, status
 
 from app.api.dependencies import CurrentUser, DbSession
+from app.core.config import get_settings
 from app.schemas.interview import (
     AnalystChatRequest,
     AnalystChatResponse,
@@ -17,6 +18,7 @@ from app.services.interviews import (
     start_interview,
 )
 from app.services.sessions import get_interview_session
+from app.services.speech import stream_speech, synthesize
 
 
 router = APIRouter(prefix="/sessions", tags=["interview-dialogue"])
@@ -26,6 +28,7 @@ def _response(interview) -> InterviewResponse:
     state = interview.interview_state or {}
     return InterviewResponse(
         status=interview.status,
+        tts_enabled=bool(get_settings().tts_url),
         current_question=state.get("current_question"),
         final_feedback=state.get("final_feedback"),
         evaluation_log=state.get("evaluation_log", []),
@@ -64,6 +67,31 @@ def answer(
 ) -> InterviewResponse:
     interview = get_interview_session(db, current_user, session_id)
     return _response(answer_interview(db, interview, payload.answer))
+
+
+@router.get(
+    "/{session_id}/interview/messages/{message_index}/audio",
+    responses={200: {"content": {"audio/wav": {}}}},
+    response_class=Response,
+)
+def message_audio(
+    session_id: uuid.UUID, message_index: int, db: DbSession, current_user: CurrentUser,
+    stream: bool = False,
+) -> Response:
+    interview = get_interview_session(db, current_user, session_id)
+    messages = (interview.interview_state or {}).get("messages", [])
+    if not 0 <= message_index < len(messages) or messages[message_index]["role"] != "assistant":
+        raise HTTPException(status_code=404, detail="Реплика интервьюера не найдена")
+    text = messages[message_index]["content"]
+    if stream:
+        streaming_response = stream_speech(text)
+        if streaming_response is not None:
+            return streaming_response
+    return Response(
+        synthesize(text),
+        media_type="audio/wav",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.post("/{session_id}/feedback/chat", response_model=AnalystChatResponse)

@@ -39,12 +39,12 @@ def generate_questions(
     github_profile: GithubProfile | None = None,
 ) -> list:
     settings = get_settings()
-    llm = get_llm(temperature=0.4).with_structured_output(GeneratedQuestions)
+    llm = get_llm().with_structured_output(GeneratedQuestions)
     prompt = SYSTEM_PROMPT.format(
         max_questions=settings.max_questions,
         parsed_resume=parsed_resume.model_dump_json(),
         github_profile=github_profile.model_dump_json() if github_profile else "не найден",
         resume_text=resume_text,
     )
-    result = llm.invoke(prompt)
+    result = llm.invoke(prompt, temperature=0.4)
     return result.questions if result else []

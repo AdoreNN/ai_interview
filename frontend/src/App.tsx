@@ -1,6 +1,7 @@
-import { FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, KeyboardEvent, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "./api";
 import { Icon } from "./Icons";
+import { playPcmStream } from "./audioStream";
 import type {
   ChatMessage,
   ExperienceLevel,
@@ -252,6 +253,7 @@ function App() {
 
         {selectedSession?.interview_started && interview ? (
           <InterviewView
+            key={selectedSession.id}
             session={selectedSession}
             interview={interview}
             loading={loading}
@@ -746,6 +748,29 @@ function InterviewView({
 }) {
   const [answer, setAnswer] = useState("");
   const [sending, setSending] = useState(false);
+  const [speechCursor, setSpeechCursor] = useState<number | null>(null);
+  const audioContext = useRef<AudioContext | null>(null);
+  const advanceSpeech = useCallback((index: number) => setSpeechCursor(index + 1), []);
+  useEffect(() => () => {
+    if (audioContext.current) void audioContext.current.close();
+  }, []);
+  const canSpeak = interview.tts_enabled && !demoMode;
+  const speechIndex = speechCursor === null ? -1 : interview.messages.findIndex(
+    (message, index) => index >= speechCursor && message.role === "assistant",
+  );
+
+  function toggleSpeech() {
+    if (speechCursor !== null) {
+      setSpeechCursor(null);
+      return;
+    }
+    const lastAssistant = interview.messages.map(({ role }) => role).lastIndexOf("assistant");
+    setSpeechCursor(Math.max(0, lastAssistant));
+    if (window.AudioContext) {
+      audioContext.current ??= new AudioContext();
+      void audioContext.current.resume().catch(() => undefined);
+    }
+  }
   const endRef = useRef<HTMLDivElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const scoreCount = interview.evaluation_log.length;
@@ -836,6 +861,11 @@ function InterviewView({
             Итоги
           </span>
         </div>
+        {canSpeak && (
+          <button type="button" className="button button--ghost" onClick={toggleSpeech}>
+            {speechCursor === null ? "Включить голос интервьюера" : "Выключить голос интервьюера"}
+          </button>
+        )}
       </div>
 
       <div className="conversation" aria-live="polite">
@@ -847,7 +877,23 @@ function InterviewView({
           </div>
 
           {interview.messages.map((message, index) => (
-            <Message key={`${index}-${message.content.slice(0, 12)}`} message={message} isLatest={index === interview.messages.length - 1} />
+            <Message
+              key={`${session.id}-${index}-${message.content}`}
+              message={message}
+              isLatest={!completed && index === interview.messages.length - 1}
+              loadAudio={canSpeak && speechCursor === null
+                ? (signal) => api.interviewAudio(token, session.id, index, signal)
+                : undefined}
+              speech={canSpeak && index === speechIndex ? (
+                <AutomaticSpeech
+                  token={token}
+                  sessionId={session.id}
+                  index={index}
+                  context={audioContext.current}
+                  onNext={advanceSpeech}
+                />
+              ) : undefined}
+            />
           ))}
 
           {sending && (
@@ -906,7 +952,12 @@ function InterviewView({
   );
 }
 
-function Message({ message, isLatest }: { message: ChatMessage; isLatest: boolean }) {
+function Message({ message, isLatest, loadAudio, speech }: {
+  message: ChatMessage;
+  isLatest: boolean;
+  speech?: ReactNode;
+  loadAudio?: (signal: AbortSignal) => Promise<Blob>;
+}) {
   if (message.role === "user") {
     return (
       <article className="message message--user">
@@ -920,8 +971,123 @@ function Message({ message, isLatest }: { message: ChatMessage; isLatest: boolea
       <div className="assistant-content">
         {isLatest && <p className="message-label">СЛЕДУЮЩИЙ ВОПРОС</p>}
         <p>{message.content}</p>
+        {loadAudio && <MessageAudio loadAudio={loadAudio} />}
+        {speech}
       </div>
     </article>
+  );
+}
+
+function AutomaticSpeech({ token, sessionId, index, context, onNext }: {
+  token: string;
+  sessionId: string;
+  index: number;
+  context: AudioContext | null;
+  onNext: (index: number) => void;
+}) {
+  const [url, setUrl] = useState("");
+  const [playing, setPlaying] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    let objectUrl = "";
+
+    async function play() {
+      if (context?.state === "suspended") {
+        await Promise.race([
+          context.resume().catch(() => undefined),
+          new Promise<void>((resolve) => window.setTimeout(resolve, 300)),
+        ]);
+      }
+      if (signal.aborted) return;
+      if (context?.state === "running") {
+        const response = await api.interviewAudioStream(token, sessionId, index, signal);
+        if (response.body && response.headers.get("content-type") === "application/octet-stream") {
+          await playPcmStream(response.body, context, signal, () => setPlaying(true));
+          if (!signal.aborted) onNext(index);
+          return;
+        }
+        const blob = await response.blob();
+        if (!signal.aborted) {
+          objectUrl = URL.createObjectURL(blob);
+          setUrl(objectUrl);
+        }
+        return;
+      }
+
+      const blob = await api.interviewAudio(token, sessionId, index, signal);
+      if (!signal.aborted) {
+        objectUrl = URL.createObjectURL(blob);
+        setUrl(objectUrl);
+      }
+    }
+
+    void play().catch((caught) => {
+      if (!signal.aborted) setError(messageFor(caught));
+    });
+    return () => {
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [token, sessionId, index, context, onNext]);
+
+  return (
+    <div>
+      {url && !error ? (
+        <audio
+          className="interview-audio"
+          controls
+          autoPlay
+          src={url}
+          aria-label="Реплика интервьюера"
+          onEnded={() => onNext(index)}
+          onError={() => setError("Не удалось воспроизвести реплику")}
+        />
+      ) : <p role="status">{error || (playing ? "Интервьюер говорит…" : "Готовлю аудио…")}</p>}
+      <button type="button" className="button button--ghost" onClick={() => onNext(index)}>
+        Пропустить озвучку
+      </button>
+    </div>
+  );
+}
+
+function MessageAudio({ loadAudio }: { loadAudio: (signal: AbortSignal) => Promise<Blob> }) {
+  const [url, setUrl] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const pending = useRef<AbortController | null>(null);
+
+  useEffect(() => () => pending.current?.abort(), []);
+  useEffect(() => () => {
+    if (url) URL.revokeObjectURL(url);
+  }, [url]);
+
+  async function listen() {
+    const controller = new AbortController();
+    pending.current = controller;
+    setLoading(true);
+    setError("");
+    try {
+      const blob = await loadAudio(controller.signal);
+      if (!controller.signal.aborted) setUrl(URL.createObjectURL(blob));
+    } catch (caught) {
+      if (!controller.signal.aborted) setError(messageFor(caught));
+    } finally {
+      if (!controller.signal.aborted) setLoading(false);
+    }
+  }
+
+  return (
+    <div>
+      {url
+        ? <audio className="interview-audio" controls autoPlay src={url} aria-label="Реплика интервьюера" />
+        : <button type="button" className="button button--ghost" disabled={loading} onClick={() => void listen()}>
+            {loading ? "Готовлю аудио…" : "Озвучить"}
+          </button>}
+      {error && <p role="status">{error}</p>}
+    </div>
   );
 }
 
@@ -960,11 +1126,11 @@ function FeedbackCard({
           <p className="eyebrow">
             ИТОГИ ИНТЕРВЬЮ{analyst?.stats.overall_band_label ? ` · ${analyst.stats.overall_band_label.toUpperCase()}` : ""}
           </p>
-          <h2>{analyst ? "Разбор аналитика" : "Хорошая работа."}</h2>
+          <h2>{analyst ? "Разбор аналитика" : "Оценки по темам"}</h2>
           <p>
             {analyst
               ? analyst.feedback.summary
-              : "Вы уверенно прошли основные блоки. Ниже — то, что уже получается, и точки роста."}
+              : demoMode ? "Ниже — оценки и точки роста." : "Подробный разбор аналитика недоступен. Ниже — оценки интервьюеров."}
           </p>
         </div>
         <div className="total-score"><strong>{average.toFixed(1)}</strong><span>/ 10</span></div>

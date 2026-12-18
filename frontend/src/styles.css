@@ -969,11 +969,13 @@ svg {
 }
 
 .assistant-content {
+  flex: 1;
+  min-width: 0;
   display: grid;
   gap: 9px;
 }
 
-.assistant-content > p:last-child {
+.assistant-content > p:not(.message-label) {
   margin: 0;
   color: #e2e2de;
   font-size: 15.5px;
@@ -1599,7 +1601,7 @@ kbd {
     gap: 11px;
   }
 
-  .assistant-content > p:last-child {
+  .assistant-content > p:not(.message-label) {
     font-size: 14.5px;
   }
 
@@ -1722,4 +1724,9 @@ kbd {
 .analyst-chat-form .send-button:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+.interview-audio {
+  display: block;
+  width: min(300px, 100%);
 }

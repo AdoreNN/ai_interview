@@ -10,7 +10,7 @@ class StubStructuredLLM:
     def __init__(self, schema: type):
         self.schema = schema
 
-    def invoke(self, _: Any):
+    def invoke(self, _: Any, **kwargs: Any):
         if self.schema.__name__ == "ParsedResume":
             return self.schema(
                 resume_topics=["Python"],
@@ -37,7 +37,7 @@ class StubLLM:
 
 
 @lru_cache
-def get_llm(temperature: float = 0.3) -> GigaChat | StubLLM:
+def get_llm() -> GigaChat | StubLLM:
     settings = get_settings()
     if settings.llm_mode == "stub":
         return StubLLM()
@@ -46,6 +46,5 @@ def get_llm(temperature: float = 0.3) -> GigaChat | StubLLM:
         scope=settings.gigachat_scope,
         model=settings.gigachat_model,
         verify_ssl_certs=settings.gigachat_verify_ssl,
-        temperature=temperature,
         max_tokens=1024,
     )

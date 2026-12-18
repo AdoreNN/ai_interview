@@ -1,53 +1,62 @@
 from functools import lru_cache
-from typing import Any
 
+from langchain_core.messages import AIMessage, BaseMessage
 from langchain_gigachat.chat_models import GigaChat
 
 from app.core.config import get_settings
+
+
+STUB_QUESTIONS = {
+    "HRTurn": (
+        ("teamwork", "Расскажите о сложной командной ситуации и вашей личной роли."),
+        ("motivation", "Что вас привлекло в этой роли?"),
+        ("growth", "Какой навык вы развивали в последнее время?"),
+    ),
+    "TechTurn": (
+        ("sql", "Как вы диагностируете медленный SQL-запрос в production?"),
+        ("async", "Что происходит, когда корутина доходит до await?"),
+        ("decorators", "Как вы написали бы декоратор для замера времени выполнения?"),
+        ("algorithms", "Как найти дубликаты в большом списке и оценить сложность решения?"),
+    ),
+    "ManagerTurn": (
+        ("planning", "Как вы оценивали сроки задачи при неполных требованиях?"),
+        ("processes", "Как вы организуете разбор инцидента после восстановления сервиса?"),
+        ("metrics", "Как вы проверите, что изменение процесса помогло команде?"),
+    ),
+}
 
 
 class StubStructuredLLM:
     def __init__(self, schema: type):
         self.schema = schema
 
-    def invoke(self, _: Any):
-        payloads = {
-            "HRTurn": {
-                "reason": "Локальная stub-оценка.",
-                "evaluation": 7,
-                "weakness": None,
-                "reaction": "Понятно, спасибо.",
-                "move_on": True,
-                "question": "Расскажите о сложной командной ситуации и вашей личной роли.",
-                "topic": "teamwork",
-            },
-            "TechTurn": {
-                "reason": "Локальная stub-оценка.",
-                "evaluation": 7,
-                "weakness": None,
-                "reaction": "Ага, ясно.",
-                "move_on": True,
-                "question": "Как вы диагностируете медленный SQL-запрос в production?",
-                "topic": "sql",
-                "difficulty": "middle",
-            },
-            "ManagerTurn": {
-                "reason": "Локальная stub-оценка.",
-                "evaluation": 7,
-                "weakness": None,
-                "reaction": "Хорошо, понятно.",
-                "move_on": True,
-                "question": "Как вы оценивали сроки задачи при неполных требованиях?",
-                "topic": "planning",
-            },
-            "StageEval": {
-                "reason": "Локальная stub-оценка для запуска без внешнего LLM.",
-                "evaluation": 7,
-                "weakness": None,
-                "reaction": "Понятно, спасибо за ответ.",
-            },
+    def invoke(self, messages: list[BaseMessage]):
+        payload = {
+            "reason": "Локальная stub-оценка.",
+            "evaluation": 7,
+            "reaction": "",
         }
-        return self.schema(**payloads[self.schema.__name__])
+        name = self.schema.__name__
+        if name == "StageEval":
+            return self.schema(**payload)
+
+        questions = STUB_QUESTIONS[name]
+        history = [message.content for message in messages if isinstance(message, AIMessage)]
+        topic, question = next(
+            ((topic, question) for topic, question in questions
+             if not any(isinstance(reply, str) and reply.endswith(question) for reply in history)),
+            questions[0],
+        )
+        if not any(isinstance(reply, str) and reply.endswith(questions[0][1]) for reply in history):
+            payload["reaction"] = "Здравствуйте." if not history else {
+                "HRTurn": "Перейдём к вашему опыту работы.",
+                "TechTurn": "Перейдём к технической части.",
+                "ManagerTurn": "Теперь поговорим о работе команды.",
+            }[name]
+        payload.update(move_on=True, question=question, topic=topic)
+        if name == "TechTurn":
+            payload["difficulty"] = "middle"
+        return self.schema(**payload)
 
 
 class StubLLM:

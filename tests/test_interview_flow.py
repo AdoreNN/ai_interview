@@ -19,6 +19,7 @@ def test_interview_runs_to_completion_and_persists_state(client):
     assert started.json()["status"] == "in_progress"
     assert started.json()["current_question"]
     assert started.json()["messages"][-1]["role"] == "assistant"
+    assert started.json()["messages"][-1]["content"].startswith("Здравствуйте.")
 
     resumed = client.get(
         f"/api/v1/sessions/{session['id']}/interview", headers=auth(token)
@@ -27,6 +28,7 @@ def test_interview_runs_to_completion_and_persists_state(client):
     assert resumed.json()["messages"] == started.json()["messages"]
 
     turn = started
+    questions = [started.json()["current_question"]]
     for _ in range(30):
         turn = client.post(
             f"/api/v1/sessions/{session['id']}/interview/answer",
@@ -37,6 +39,9 @@ def test_interview_runs_to_completion_and_persists_state(client):
         if turn.json()["status"] == "completed":
             break
 
+        questions.append(turn.json()["current_question"])
+
+    assert len(questions) == len(set(questions)) == 10
     body = turn.json()
     assert body["status"] == "completed"
     assert body["current_question"] is None
@@ -83,3 +88,30 @@ def test_interview_enforces_lifecycle_and_ownership(client):
     assert first.status_code == 200
     assert duplicate.status_code == 409
     assert retrieve_before_start.status_code == 404
+
+
+def test_interview_audio_uses_saved_assistant_message(client, monkeypatch):
+    owner = register(client, "audio-owner@example.com")
+    outsider = register(client, "audio-outsider@example.com")
+    headers = auth(owner["access_token"])
+    session = create_session(client, owner["access_token"])
+    path = f"/api/v1/sessions/{session['id']}/interview"
+    first_turn = client.post(f"{path}/start", headers=headers).json()
+    client.post(f"{path}/answer", headers=headers, json={"answer": "Мой ответ"})
+
+    spoken = []
+
+    def synthesize(text):
+        spoken.append(text)
+        return b"test audio"
+
+    monkeypatch.setattr("app.api.routes.interviews.synthesize", synthesize)
+    audio_path = f"{path}/messages/0/audio"
+    assert client.get(audio_path, headers=auth(outsider["access_token"])).status_code == 404
+    assert client.get(f"{path}/messages/1/audio", headers=headers).status_code == 404
+
+    audio = client.get(audio_path, headers=headers)
+    assert audio.status_code == 200
+    assert audio.headers["content-type"] == "audio/wav"
+    assert audio.content == b"test audio"
+    assert spoken == [first_turn["messages"][0]["content"]]

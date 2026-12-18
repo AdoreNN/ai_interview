@@ -31,14 +31,14 @@ STUB_ANSWER = "Это stub-ответ аналитика: запуск без в
 
 
 @lru_cache
-def get_llm(temperature: float = 0.3) -> GigaChat:
+def get_llm() -> GigaChat:
     settings = get_settings()
     return GigaChat(
         credentials=settings.gigachat_credentials.get_secret_value(),
         scope=settings.gigachat_scope,
         model=settings.gigachat_model,
         verify_ssl_certs=settings.gigachat_verify_ssl,
-        temperature=temperature,
+        timeout=settings.gigachat_timeout,
         max_tokens=settings.max_tokens,
     )
 
@@ -54,12 +54,12 @@ def invoke_structured(
     """
     if get_settings().llm_mode == "stub":
         return schema(**STUB_PAYLOADS[schema.__name__])
-    llm = get_llm(temperature).with_structured_output(schema)
+    llm = get_llm().with_structured_output(schema)
     msgs = list(messages)
     last_error: Exception | None = None
     for attempt in range(MAX_RETRIES + 1):
         try:
-            result = llm.invoke(msgs)
+            result = llm.invoke(msgs, temperature=temperature)
             if result is not None and is_valid(result):
                 return result
             logger.warning("Rejected LLM output (attempt %s)", attempt + 1)
@@ -81,9 +81,10 @@ def invoke_structured(
 def invoke_text(messages: list[BaseMessage], temperature: float = 0.3) -> str:
     if get_settings().llm_mode == "stub":
         return STUB_ANSWER
-    llm = get_llm(temperature)
+    llm = get_llm()
+    max_tokens = min(get_settings().max_tokens, 512)
     for attempt in range(MAX_RETRIES + 1):
-        content = llm.invoke(messages).content
+        content = llm.invoke(messages, temperature=temperature, max_tokens=max_tokens).content
         text = content.strip() if isinstance(content, str) else ""
         if text:
             return text

@@ -18,7 +18,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
+async function requestResponse(path: string, options: RequestInit = {}, token?: string): Promise<Response> {
   const headers = new Headers(options.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (options.body && !(options.body instanceof FormData)) {
@@ -38,6 +38,11 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
     const message = typeof detail === "string" ? detail : "Сервер не смог выполнить запрос";
     throw new ApiError(message, response.status);
   }
+  return response;
+}
+
+async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
+  const response = await requestResponse(path, options, token);
   return response.json() as Promise<T>;
 }
 
@@ -92,6 +97,18 @@ export const api = {
       { method: "POST", body: JSON.stringify({ answer }) },
       token,
     ),
+
+  interviewAudioStream: (token: string, sessionId: string, index: number, signal: AbortSignal) =>
+    requestResponse(
+      `/sessions/${sessionId}/interview/messages/${index}/audio?stream=true`, { signal }, token,
+    ),
+
+  interviewAudio: async (token: string, sessionId: string, index: number, signal: AbortSignal) => {
+    const response = await requestResponse(
+      `/sessions/${sessionId}/interview/messages/${index}/audio`, { signal }, token,
+    );
+    return response.blob();
+  },
 
   chatWithAnalyst: (token: string, sessionId: string, question: string, history: ChatMessage[]) =>
     request<{ answer: string }>(

@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     gigachat_model: str = Field(default="GigaChat-2-Pro", validation_alias="GIGACHAT_MODEL")
     gigachat_verify_ssl: bool = Field(default=False, validation_alias="GIGACHAT_VERIFY_SSL")
 
+    gigachat_timeout: float = Field(default=60, gt=0, validation_alias="GIGACHAT_TIMEOUT")
+
     max_tokens: int = Field(default=2048, validation_alias="MAX_TOKENS")
     max_dialog_chars: int = Field(default=12000, validation_alias="MAX_DIALOG_CHARS")
     max_message_chars: int = Field(default=1500, validation_alias="MAX_MESSAGE_CHARS")
