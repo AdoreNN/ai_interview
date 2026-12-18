@@ -58,6 +58,7 @@ textarea {
 
 button:focus-visible,
 input:focus-visible,
+select:focus-visible,
 textarea:focus-visible {
   box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
 }
@@ -608,6 +609,7 @@ svg {
 }
 
 .field input,
+.field select,
 .auth-form input {
   width: 100%;
   height: 44px;
@@ -621,11 +623,13 @@ svg {
 }
 
 .field input:hover,
+.field select:hover,
 .auth-form input:hover {
   border-color: #3c3c40;
 }
 
 .field input:focus,
+.field select:focus,
 .auth-form input:focus {
   border-color: #777b63;
   background: #181819;
@@ -758,6 +762,10 @@ svg {
 
 .setup-actions p svg {
   width: 15px;
+}
+
+.setup-actions > .button {
+  margin-left: auto;
 }
 
 .button {

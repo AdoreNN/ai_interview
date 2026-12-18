@@ -1,5 +1,6 @@
-import { FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError } from "./api";
+import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
+import { api, ApiError, readTurn } from "./api";
+import type { Interview, Session, SessionCreate, Token } from "./api-v2.generated";
 import { Icon } from "./Icons";
 import type {
   ChatMessage,
@@ -12,37 +13,34 @@ import type {
 
 const demoSessions: InterviewSession[] = [
   {
-    id: "demo-product",
+    session_id: "demo-product",
     title: "Product designer · Яндекс",
     target_position: "Senior Product Designer",
-    experience_level: "senior",
+    level: "senior",
     status: "in_progress",
     has_resume: true,
-    interview_started: true,
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
+    mode: "standard",
+    answer_limit_seconds: 120,
   },
   {
-    id: "demo-python",
+    session_id: "demo-python",
     title: "Python developer",
     target_position: "Middle Python Developer",
-    experience_level: "middle",
+    level: "middle",
     status: "completed",
     has_resume: true,
-    interview_started: true,
-    created_at: new Date(Date.now() - 86_400_000).toISOString(),
-    updated_at: new Date(Date.now() - 86_400_000).toISOString(),
+    mode: "standard",
+    answer_limit_seconds: 120,
   },
   {
-    id: "demo-analyst",
+    session_id: "demo-analyst",
     title: "Системный аналитик",
     target_position: "Junior System Analyst",
-    experience_level: "junior",
+    level: "junior",
     status: "created",
     has_resume: false,
-    interview_started: false,
-    created_at: new Date(Date.now() - 172_800_000).toISOString(),
-    updated_at: new Date(Date.now() - 172_800_000).toISOString(),
+    mode: "standard",
+    answer_limit_seconds: 120,
   },
 ];
 
@@ -122,98 +120,214 @@ function messageFor(error: unknown) {
   return "Что-то пошло не так. Попробуйте ещё раз.";
 }
 
+function sessionSummary(session: Session): InterviewSession {
+  return {
+    session_id: session.session_id,
+    title: session.title,
+    target_position: session.target_position,
+    level: session.level,
+    mode: session.mode,
+    answer_limit_seconds: session.answer_limit_seconds,
+    status: session.status,
+    has_resume: Boolean(session.resume),
+    portfolio_ready: session.portfolio?.sources.some((source) => source.status === "ready" && source.evidence_ids.length > 0),
+  };
+}
+
+function interviewView(state: Interview): InterviewResponse {
+  const messages: ChatMessage[] = [];
+  const evaluationLog: InterviewResponse["evaluation_log"] = [];
+  for (const turn of state.turns) {
+    messages.push({ role: "assistant", content: turn.question.prompt });
+    if (turn.answer !== null) messages.push({ role: "user", content: turn.answer });
+    if (turn.response_kind === "timeout") messages.push({ role: "assistant", content: "Время ответа истекло." });
+    if (turn.reaction) messages.push({ role: "assistant", content: turn.reaction });
+    if (turn.score !== null) {
+      evaluationLog.push({ skill: `${turn.question.stage}.${turn.question.topic}`, score: turn.score, reason: turn.reason });
+    }
+  }
+  if (state.question) messages.push({ role: "assistant", content: state.question.prompt });
+  const skillScores = new Map<string, number[]>();
+  for (const { skill, score } of evaluationLog) {
+    skillScores.set(skill, [...(skillScores.get(skill) ?? []), score]);
+  }
+  return {
+    status: state.status,
+    current_question: state.question?.prompt ?? null,
+    question_id: state.question?.question_id,
+    messages,
+    evaluation_log: evaluationLog,
+    progress: {
+      percent: state.progress_percent,
+      stages: state.stages.map((stage) => ({ ...stage, agent: stage.stage })),
+    },
+    final_feedback: state.status === "completed" && evaluationLog.length ? {
+      skill_averages: Object.fromEntries([...skillScores].map(([skill, scores]) => [
+        skill, scores.reduce((sum, score) => sum + score, 0) / scores.length,
+      ])),
+    } : null,
+  };
+}
+
+function useMutationKey() {
+  const last = useRef<{ payload: string; key: string } | null>(null);
+  return (payload: object) => {
+    const body = JSON.stringify(payload);
+    if (last.current?.payload !== body) last.current = { payload: body, key: crypto.randomUUID() };
+    return last.current.key;
+  };
+}
+
 function App() {
-  const [token, setToken] = useState(() => localStorage.getItem("grillo_token") ?? "");
-  const [email, setEmail] = useState(() => localStorage.getItem("grillo_email") ?? "");
+  const [account, setAccount] = useState<Token | null>(null);
   const [demoMode, setDemoMode] = useState(false);
-  const [sessions, setSessions] = useState<InterviewSession[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [interview, setInterview] = useState<InterviewResponse | null>(null);
-  const [showAuth, setShowAuth] = useState(!token);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [restoring, setRestoring] = useState(api.hasSavedLogin);
+  const [restoreError, setRestoreError] = useState("");
 
   useEffect(() => {
-    if (!token || demoMode) return;
-    void refreshSessions(token);
-  }, [token, demoMode]);
-
-  async function refreshSessions(activeToken: string) {
-    setLoading(true);
-    setError("");
-    try {
-      const items = await api.listSessions(activeToken);
-      setSessions(items);
-      if (!selectedId && items[0]) await chooseSession(items[0], activeToken);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) logout();
-      else setError(messageFor(err));
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function chooseSession(session: InterviewSession, activeToken = token) {
-    setSelectedId(session.id);
-    setSidebarOpen(false);
-    setError("");
-    if (!session.interview_started) {
-      setInterview(null);
-      return;
-    }
-    if (demoMode || session.id.startsWith("demo-")) {
-      setInterview(initialDemoInterview);
-      return;
-    }
-    setLoading(true);
-    try {
-      setInterview(await api.getInterview(activeToken, session.id));
-    } catch (err) {
-      setError(messageFor(err));
-      setInterview(null);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  function enterDemo() {
-    setDemoMode(true);
-    setSessions(demoSessions);
-    setSelectedId(demoSessions[0].id);
-    setInterview(initialDemoInterview);
-    setEmail("demo@grillo.ai");
-    setShowAuth(false);
-  }
-
-  function logout() {
     localStorage.removeItem("grillo_token");
     localStorage.removeItem("grillo_email");
-    setToken("");
-    setEmail("");
-    setDemoMode(false);
-    setSessions([]);
-    setSelectedId(null);
+    if (!api.hasSavedLogin()) return;
+    let active = true;
+    api.restore().then((auth) => {
+      if (active) setAccount(auth);
+    }).catch((error: unknown) => {
+      if (!active) return;
+      if (error instanceof ApiError && error.status === 401) api.forget();
+      else setRestoreError(messageFor(error));
+    }).finally(() => {
+      if (active) setRestoring(false);
+    });
+    return () => { active = false; };
+  }, []);
+
+  if (demoMode) {
+    return <Workspace key="demo" demoMode email="" onExit={async () => setDemoMode(false)} onExpired={() => {}} />;
+  }
+  if (!account) {
+    return <AuthScreen
+      restoring={restoring}
+      restoreError={restoreError}
+      onAuthenticated={setAccount}
+      onDemo={() => setDemoMode(true)}
+    />;
+  }
+  return <Workspace
+    key={account.user_id}
+    demoMode={false}
+    email={account.email}
+    onExit={async () => {
+      await api.signOut();
+      setAccount(null);
+    }}
+    onExpired={() => {
+      api.forget();
+      setAccount(null);
+    }}
+  />;
+}
+
+function Workspace({
+  demoMode, email, onExit, onExpired,
+}: {
+  demoMode: boolean;
+  email: string;
+  onExit: () => Promise<void>;
+  onExpired: () => void;
+}) {
+  const [sessions, setSessions] = useState<InterviewSession[]>(demoMode ? demoSessions : []);
+  const [selectedId, setSelectedId] = useState<string | null>(demoMode ? demoSessions[0].session_id : null);
+  const [interview, setInterview] = useState<InterviewResponse | null>(demoMode ? initialDemoInterview : null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+    let active = !demoMode;
+    if (active) {
+      setLoading(true);
+      api.listSessions().then((page) => {
+        if (!active) return;
+        setSessions(page.items.map(sessionSummary));
+        setCursor(page.next_cursor);
+      }).catch((error: unknown) => {
+        if (active) showError(error);
+      }).finally(() => {
+        if (active) setLoading(false);
+      });
+    }
+    return () => {
+      active = false;
+      mounted.current = false;
+    };
+  }, [demoMode]);
+
+  function showError(error?: unknown) {
+    if (!mounted.current) return;
+    if (!demoMode && error instanceof ApiError && error.status === 401) onExpired();
+    else setError(error === undefined ? "" : messageFor(error));
+  }
+
+  async function loadMore() {
+    if (!cursor || loading || demoMode) return;
+    setLoading(true);
+    setError("");
+    try {
+      const page = await api.listSessions(cursor);
+      setSessions((items) => [...items, ...page.items.filter(
+        (session) => !items.some((item) => item.session_id === session.session_id),
+      ).map(sessionSummary)]);
+      setCursor(page.next_cursor);
+    } catch (err) {
+      showError(err);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function chooseSession(session: InterviewSession) {
+    setSelectedId(session.session_id);
+    setSidebarOpen(false);
+    setError("");
     setInterview(null);
-    setShowAuth(true);
+    if (demoMode) {
+      if (session.status !== "created") setInterview(initialDemoInterview);
+      return;
+    }
+    setLoading(true);
+    try {
+      const fresh = await api.getSession(session.session_id);
+      setSessions((items) => items.map((item) => item.session_id === fresh.session_id ? sessionSummary(fresh) : item));
+      if (fresh.status !== "created") {
+        const state = await api.getInterview(fresh.session_id);
+        setInterview(interviewView(state));
+        if (state.turn_job?.status === "queued" || state.turn_job?.status === "running") {
+          setInterview(interviewView(await readTurn(fresh.session_id, state.turn_job.job_id)));
+        }
+      }
+    } catch (err) {
+      showError(err);
+    } finally {
+      setLoading(false);
+    }
   }
 
-  const selectedSession = sessions.find((item) => item.id === selectedId) ?? null;
-
-  if (showAuth) {
-    return (
-      <AuthScreen
-        onAuthenticated={(auth) => {
-          localStorage.setItem("grillo_token", auth.access_token);
-          localStorage.setItem("grillo_email", auth.email);
-          setToken(auth.access_token);
-          setEmail(auth.email);
-          setShowAuth(false);
-        }}
-        onDemo={enterDemo}
-      />
-    );
+  async function logout() {
+    setLoading(true);
+    setError("");
+    try {
+      await onExit();
+    } catch (error) {
+      showError(error);
+    } finally {
+      setLoading(false);
+    }
   }
+
+  const selectedSession = sessions.find((item) => item.session_id === selectedId) ?? null;
 
   return (
     <div className="app-shell">
@@ -223,6 +337,9 @@ function App() {
         selectedId={selectedId}
         email={email}
         demoMode={demoMode}
+        loading={loading}
+        hasMore={Boolean(cursor)}
+        onMore={() => void loadMore()}
         onClose={() => setSidebarOpen(false)}
         onNew={() => {
           setSelectedId(null);
@@ -250,27 +367,33 @@ function App() {
           onMenu={() => setSidebarOpen(true)}
         />
 
-        {selectedSession?.interview_started && interview ? (
+        {selectedSession && interview ? (
           <InterviewView
+            key={selectedSession.session_id}
             session={selectedSession}
             interview={interview}
             loading={loading}
             demoMode={demoMode}
-            onInterviewChange={setInterview}
-            onError={(value) => setError(value)}
-            token={token}
+            onInterviewChange={(next) => {
+              setInterview(next);
+              setSessions((items) => items.map((item) => item.session_id === selectedId
+                ? { ...item, status: next.status }
+                : item));
+            }}
+            onLoading={setLoading}
+            onError={showError}
           />
         ) : (
           <SetupView
+            key={selectedId ?? "new"}
             existingSession={selectedSession}
             loading={loading}
             demoMode={demoMode}
-            token={token}
             onLoading={setLoading}
-            onError={setError}
+            onError={showError}
             onReady={(session, nextInterview) => {
-              setSessions((items) => [session, ...items.filter((item) => item.id !== session.id)]);
-              setSelectedId(session.id);
+              setSessions((items) => [session, ...items.filter((item) => item.session_id !== session.session_id)]);
+              setSelectedId(session.session_id);
               setInterview(nextInterview);
             }}
           />
@@ -281,10 +404,14 @@ function App() {
 }
 
 function AuthScreen({
+  restoring,
+  restoreError,
   onAuthenticated,
   onDemo,
 }: {
-  onAuthenticated: (auth: { access_token: string; email: string }) => void;
+  restoring: boolean;
+  restoreError: string;
+  onAuthenticated: (auth: Token) => void;
   onDemo: () => void;
 }) {
   const [isSignUp, setIsSignUp] = useState(false);
@@ -296,6 +423,7 @@ function AuthScreen({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (loading || restoring) return;
     if (isSignUp && password !== passwordConfirmation) {
       setError("Пароли не совпадают");
       return;
@@ -358,6 +486,7 @@ function AuthScreen({
               placeholder="Минимум 8 символов"
               autoComplete={isSignUp ? "new-password" : "current-password"}
               minLength={isSignUp ? 8 : 1}
+              maxLength={128}
               required
             />
           </label>
@@ -375,19 +504,20 @@ function AuthScreen({
                 placeholder="Введите пароль ещё раз"
                 autoComplete="new-password"
                 minLength={8}
+                maxLength={128}
                 required
               />
             </label>
           )}
 
-          {error && <p className="form-error">{error}</p>}
+          {(error || restoreError) && <p className="form-error" role="alert">{error || restoreError}</p>}
 
-          <button className="button button--primary button--wide" disabled={loading} type="submit">
-            {loading ? <span className="spinner" /> : isSignUp ? "Создать аккаунт" : "Войти"}
-            {!loading && <Icon name="arrow" />}
+          <button className="button button--primary button--wide" disabled={loading || restoring} type="submit">
+            {restoring ? "Восстанавливаем вход…" : loading ? <span className="spinner" /> : isSignUp ? "Создать аккаунт" : "Войти"}
+            {!loading && !restoring && <Icon name="arrow" />}
           </button>
 
-          <button className="button button--ghost button--wide" type="button" onClick={onDemo}>
+          <button className="button button--ghost button--wide" type="button" disabled={loading} onClick={onDemo}>
             Посмотреть демо
           </button>
 
@@ -416,20 +546,26 @@ function Sidebar({
   selectedId,
   email,
   demoMode,
+  loading,
+  hasMore,
   onClose,
   onNew,
   onSelect,
   onLogout,
+  onMore,
 }: {
   open: boolean;
   sessions: InterviewSession[];
   selectedId: string | null;
   email: string;
   demoMode: boolean;
+  loading: boolean;
+  hasMore: boolean;
   onClose: () => void;
   onNew: () => void;
   onSelect: (session: InterviewSession) => void;
   onLogout: () => void;
+  onMore: () => void;
 }) {
   return (
     <>
@@ -440,7 +576,7 @@ function Sidebar({
       />
       <aside className={`sidebar ${open ? "is-open" : ""}`}>
         <div className="sidebar-head">
-          <button className="brand brand--button" type="button" onClick={onNew} aria-label="На главную">
+          <button className="brand brand--button" type="button" onClick={onNew} disabled={loading} aria-label="На главную">
             <span className="brand-mark">g</span>
             <span>grillo</span>
             {demoMode && <span className="demo-badge">demo</span>}
@@ -450,7 +586,7 @@ function Sidebar({
           </button>
         </div>
 
-        <button className="new-chat" onClick={onNew}>
+        <button className="new-chat" onClick={onNew} disabled={loading}>
           <Icon name="plus" />
           <span>Новое интервью</span>
           <kbd>⌘ N</kbd>
@@ -473,19 +609,21 @@ function Sidebar({
           <div className="history-list">
             {sessions.map((session) => (
               <button
-                key={session.id}
-                className={`history-item ${selectedId === session.id ? "is-active" : ""}`}
+                key={session.session_id}
+                className={`history-item ${selectedId === session.session_id ? "is-active" : ""}`}
                 onClick={() => onSelect(session)}
+                disabled={loading}
               >
                 <span className={`status-dot status-dot--${session.status}`} />
                 <span className="history-copy">
                   <strong>{session.title}</strong>
-                  <small>{experienceLabels[session.experience_level]}</small>
+                  <small>{experienceLabels[session.level]}</small>
                 </span>
                 <Icon name="more" />
               </button>
             ))}
             {sessions.length === 0 && <p className="history-empty">Здесь появятся ваши интервью.</p>}
+            {hasMore && <button className="button button--ghost" disabled={loading} onClick={onMore}>Показать ещё</button>}
           </div>
         </div>
 
@@ -521,7 +659,10 @@ function Topbar({
   loading: boolean;
   onMenu: () => void;
 }) {
-  const stage = interview?.status === "completed" ? "Завершено" : interview ? "Интервью идёт" : "Подготовка";
+  const stage = interview?.status === "completed" ? "Завершено"
+    : interview?.status === "failed" ? "Ошибка интервью"
+    : interview?.status === "cancelled" ? "Отменено"
+    : interview ? "Интервью идёт" : "Подготовка";
   return (
     <header className="topbar">
       <button className="icon-button mobile-only" aria-label="Открыть меню" onClick={onMenu}>
@@ -531,7 +672,7 @@ function Topbar({
         <strong>{session?.title ?? "Новое интервью"}</strong>
         <span>{loading ? "Обновляем…" : stage}</span>
       </div>
-      {interview && (
+      {(interview?.status === "completed" || interview?.status === "in_progress") && (
         <div className="stage-pill">
           <span className={interview.status === "completed" ? "pulse pulse--done" : "pulse"} />
           {interview.status === "completed" ? "Итоги готовы" : "Сессия активна"}
@@ -545,7 +686,6 @@ function SetupView({
   existingSession,
   loading,
   demoMode,
-  token,
   onLoading,
   onError,
   onReady,
@@ -553,42 +693,43 @@ function SetupView({
   existingSession: InterviewSession | null;
   loading: boolean;
   demoMode: boolean;
-  token: string;
   onLoading: (value: boolean) => void;
-  onError: (value: string) => void;
-  onReady: (session: InterviewSession, interview: InterviewResponse) => void;
+  onError: (error?: unknown) => void;
+  onReady: (session: InterviewSession, interview: InterviewResponse | null) => void;
 }) {
   const [position, setPosition] = useState(existingSession?.target_position ?? "");
   const [title, setTitle] = useState(existingSession?.title ?? "");
-  const [level, setLevel] = useState<ExperienceLevel>(existingSession?.experience_level ?? "middle");
+  const [level, setLevel] = useState<ExperienceLevel>(existingSession?.level ?? "middle");
+  const [mode, setMode] = useState<Session["mode"]>(existingSession?.mode ?? "standard");
+  const [seconds, setSeconds] = useState(String(existingSession?.answer_limit_seconds ?? 120));
   const [file, setFile] = useState<File | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    setPosition(existingSession?.target_position ?? "");
-    setTitle(existingSession?.title ?? "");
-    setLevel(existingSession?.experience_level ?? "middle");
-    setFile(null);
-  }, [existingSession?.id]);
+  const mutationKey = useMutationKey();
+  const waitForPortfolio = !demoMode && existingSession?.mode === "portfolio_defense" && !existingSession.portfolio_ready;
+  const canStart = !existingSession || existingSession.status === "created";
 
   async function begin(event: FormEvent) {
     event.preventDefault();
-    if (!position.trim()) return;
+    if (loading || !position.trim() || waitForPortfolio || !canStart) return;
+    const limit = Number(seconds);
+    if (!Number.isInteger(limit) || limit < 30 || limit > 600) return;
+    const details = {
+      title: title.trim() || position.trim().slice(0, 120),
+      target_position: position.trim(),
+      level,
+      answer_limit_seconds: limit,
+    };
     onLoading(true);
-    onError("");
+    onError();
     try {
       if (demoMode) {
         await new Promise((resolve) => window.setTimeout(resolve, 550));
         const session: InterviewSession = {
-          id: `demo-${Date.now()}`,
-          title: title.trim() || position.trim(),
-          target_position: position.trim(),
-          experience_level: level,
+          ...details,
+          session_id: `demo-${Date.now()}`,
+          mode,
           status: "in_progress",
           has_resume: Boolean(file),
-          interview_started: true,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
         };
         onReady(session, {
           ...initialDemoInterview,
@@ -605,19 +746,19 @@ function SetupView({
         return;
       }
 
-      let session = existingSession;
-      if (!session) {
-        session = await api.createSession(token, {
-          title: title.trim() || position.trim(),
-          target_position: position.trim(),
-          experience_level: level,
-        });
+      if (!existingSession) {
+        if (mode === "targeted_drill") return;
+        const payload: SessionCreate = { ...details, mode };
+        onReady(sessionSummary(await api.createSession(payload, mutationKey(payload))), null);
+      } else {
+        const id = existingSession.session_id;
+        const job = await api.startInterview(id, mutationKey({ id }));
+        onReady({ ...existingSession, status: "in_progress" }, null);
+        const state = await readTurn(id, job.job_id);
+        onReady({ ...existingSession, status: state.status }, interviewView(state));
       }
-      if (file) await api.uploadResume(token, session.id, file);
-      const nextInterview = await api.startInterview(token, session.id);
-      onReady({ ...session, has_resume: Boolean(file) || session.has_resume, interview_started: true, status: "in_progress" }, nextInterview);
     } catch (err) {
-      onError(messageFor(err));
+      onError(err);
     } finally {
       onLoading(false);
     }
@@ -628,9 +769,7 @@ function SetupView({
       <div className="setup-container">
         <div className="setup-intro">
           <span className="setup-icon"><Icon name="spark" /></span>
-          <p className="eyebrow">НОВАЯ ТРЕНИРОВКА</p>
-          <h1>К какой роли готовимся?</h1>
-          <p>Настройте контекст — Grillo соберёт интервью под нужный уровень и ваш опыт.</p>
+          <h1>{existingSession ? "Параметры сессии" : "К какой роли готовимся?"}</h1>
         </div>
 
         <form className="setup-form" onSubmit={begin}>
@@ -650,6 +789,7 @@ function SetupView({
                   onChange={(event) => setPosition(event.target.value)}
                   placeholder="Например, Product Designer"
                   required
+                  maxLength={160}
                   disabled={Boolean(existingSession)}
                 />
               </label>
@@ -659,6 +799,7 @@ function SetupView({
                   value={title}
                   onChange={(event) => setTitle(event.target.value)}
                   placeholder="Собеседование в компанию"
+                  maxLength={120}
                   disabled={Boolean(existingSession)}
                 />
               </label>
@@ -693,6 +834,36 @@ function SetupView({
           <section className="setup-section">
             <div className="setup-section-head">
               <span>03</span>
+              <h2>Настройки интервью</h2>
+            </div>
+            <div className="field-grid">
+              <label className="field">
+                <span>Режим</span>
+                <select
+                  value={mode}
+                  onChange={(event) => setMode(event.target.value as SessionCreate["mode"])}
+                  disabled={Boolean(existingSession)}
+                >
+                  <option value="standard">Стандартное интервью</option>
+                  <option value="portfolio_defense">Защита проекта</option>
+                  {mode === "targeted_drill" && <option value="targeted_drill">Прицельная тренировка</option>}
+                </select>
+              </label>
+              <label className="field">
+                <span>Время на ответ, сек.</span>
+                <input
+                  type="number" min={30} max={600} step={1} required
+                  value={seconds}
+                  onChange={(event) => setSeconds(event.target.value)}
+                  disabled={Boolean(existingSession)}
+                />
+              </label>
+            </div>
+          </section>
+
+          {demoMode && <section className="setup-section">
+            <div className="setup-section-head">
+              <span>04</span>
               <div>
                 <h2>Резюме</h2>
                 <p>Необязательно, но с ним вопросы будут персональнее.</p>
@@ -713,13 +884,15 @@ function SetupView({
               </span>
               <span className="dropzone-action">{file ? "Заменить" : "Выбрать файл"}</span>
             </button>
-          </section>
+          </section>}
 
           <div className="setup-actions">
-            <p><Icon name="brain" /> Обычно интервью занимает 20–30 минут</p>
-            <button className="button button--primary" type="submit" disabled={loading || !position.trim()}>
-              {loading ? <><span className="spinner" /> Готовим вопросы</> : <>Начать интервью <Icon name="arrow" /></>}
-            </button>
+            {waitForPortfolio && <p>Для старта нужен готовый проект GitHub.</p>}
+            {canStart && <button className="button button--primary" type="submit" disabled={loading || !position.trim() || waitForPortfolio}>
+              {loading ? <><span className="spinner" /> Подождите…</> : <>
+                {demoMode || existingSession ? "Начать интервью" : "Создать сессию"} <Icon name="arrow" />
+              </>}
+            </button>}
           </div>
         </form>
       </div>
@@ -732,24 +905,27 @@ function InterviewView({
   interview,
   loading,
   demoMode,
-  token,
   onInterviewChange,
+  onLoading,
   onError,
 }: {
   session: InterviewSession;
   interview: InterviewResponse;
   loading: boolean;
   demoMode: boolean;
-  token: string;
   onInterviewChange: (value: InterviewResponse) => void;
-  onError: (value: string) => void;
+  onLoading: (value: boolean) => void;
+  onError: (error?: unknown) => void;
 }) {
   const [answer, setAnswer] = useState("");
   const [sending, setSending] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const scoreCount = interview.evaluation_log.length;
+  const mutationKey = useMutationKey();
   const completed = interview.status === "completed";
+  const active = interview.status === "in_progress";
+  const canAnswer = active && Boolean(interview.current_question) && (demoMode || Boolean(interview.question_id));
   const progress = interview.progress ?? demoProgress(interview);
   const barWidth = completed ? 100 : Math.max(progress.percent, 4);
 
@@ -759,13 +935,15 @@ function InterviewView({
 
   async function submitAnswer() {
     const value = answer.trim();
-    if (!value || sending || interview.status === "completed") return;
+    if (!value || sending || loading || !canAnswer) return;
     setAnswer("");
     if (textarea.current) textarea.current.style.height = "auto";
     setSending(true);
-    onError("");
+    onLoading(true);
+    onError();
     const optimistic: ChatMessage[] = [...interview.messages, { role: "user", content: value }];
     onInterviewChange({ ...interview, messages: optimistic });
+    let accepted = false;
     try {
       if (demoMode) {
         await new Promise((resolve) => window.setTimeout(resolve, 850));
@@ -794,15 +972,22 @@ function InterviewView({
             },
           });
         }
-      } else {
-        onInterviewChange(await api.answerInterview(token, session.id, value));
+      } else if (interview.question_id) {
+        const payload = { question_id: interview.question_id, answer: value };
+        const job = await api.answerInterview(session.session_id, payload, mutationKey(payload));
+        accepted = true;
+        onInterviewChange({ ...interview, messages: optimistic, current_question: null, question_id: undefined });
+        onInterviewChange(interviewView(await readTurn(session.session_id, job.job_id)));
       }
     } catch (err) {
-      onInterviewChange(interview);
-      setAnswer(value);
-      onError(messageFor(err));
+      if (!accepted) {
+        onInterviewChange(interview);
+        setAnswer(value);
+      }
+      onError(err);
     } finally {
       setSending(false);
+      onLoading(false);
     }
   }
 
@@ -841,13 +1026,17 @@ function InterviewView({
       <div className="conversation" aria-live="polite">
         <div className="conversation-inner">
           <div className="session-kicker">
-            <span>{experienceLabels[session.experience_level]}</span>
+            <span>{experienceLabels[session.level]}</span>
             <span>{session.target_position}</span>
             {session.has_resume && <span><Icon name="file" /> резюме учтено</span>}
           </div>
 
           {interview.messages.map((message, index) => (
-            <Message key={`${index}-${message.content.slice(0, 12)}`} message={message} isLatest={index === interview.messages.length - 1} />
+            <Message
+              key={`${index}-${message.content.slice(0, 12)}`}
+              message={message}
+              isLatest={Boolean(interview.current_question) && index === interview.messages.length - 1}
+            />
           ))}
 
           {sending && (
@@ -858,13 +1047,13 @@ function InterviewView({
           )}
 
           {interview.status === "completed" && interview.final_feedback && (
-            <FeedbackCard interview={interview} sessionId={session.id} token={token} demoMode={demoMode} />
+            <FeedbackCard interview={interview} />
           )}
           <div ref={endRef} />
         </div>
       </div>
 
-      {interview.status !== "completed" ? (
+      {canAnswer ? (
         <div className="composer-wrap">
           <div className="composer">
             <textarea
@@ -878,6 +1067,7 @@ function InterviewView({
               onKeyDown={onKeyDown}
               placeholder="Ответьте своими словами…"
               rows={1}
+              maxLength={10000}
               disabled={sending || loading}
               aria-label="Ответ на вопрос"
             />
@@ -896,12 +1086,12 @@ function InterviewView({
           </div>
           <p className="composer-note">Grillo может ошибаться. Отвечайте так, как говорили бы живому интервьюеру.</p>
         </div>
-      ) : (
+      ) : !active ? (
         <div className="completion-bar">
-          <span><Icon name="check" /> Интервью завершено</span>
-          <button className="button button--secondary" onClick={() => window.print()}>Сохранить результат</button>
+          <span>{completed ? "Интервью завершено" : interview.status === "cancelled" ? "Интервью отменено" : "Интервью остановлено"}</span>
+          {completed && <button className="button button--secondary" onClick={() => window.print()}>Сохранить результат</button>}
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -937,17 +1127,7 @@ function GrowthList({ label, items }: { label: string; items: string[] }) {
   );
 }
 
-function FeedbackCard({
-  interview,
-  sessionId,
-  token,
-  demoMode,
-}: {
-  interview: InterviewResponse;
-  sessionId: string;
-  token: string;
-  demoMode: boolean;
-}) {
+function FeedbackCard({ interview }: { interview: InterviewResponse }) {
   const analyst = interview.final_feedback?.analyst;
   const scores = Object.entries(interview.final_feedback?.skill_averages ?? {});
   const computed = scores.length ? scores.reduce((sum, [, value]) => sum + value, 0) / scores.length : 0;
@@ -960,12 +1140,8 @@ function FeedbackCard({
           <p className="eyebrow">
             ИТОГИ ИНТЕРВЬЮ{analyst?.stats.overall_band_label ? ` · ${analyst.stats.overall_band_label.toUpperCase()}` : ""}
           </p>
-          <h2>{analyst ? "Разбор аналитика" : "Хорошая работа."}</h2>
-          <p>
-            {analyst
-              ? analyst.feedback.summary
-              : "Вы уверенно прошли основные блоки. Ниже — то, что уже получается, и точки роста."}
-          </p>
+          <h2>{analyst ? "Разбор аналитика" : "Оценки по темам"}</h2>
+          {analyst && <p>{analyst.feedback.summary}</p>}
         </div>
         <div className="total-score"><strong>{average.toFixed(1)}</strong><span>/ 10</span></div>
       </div>
@@ -980,59 +1156,7 @@ function FeedbackCard({
       {analyst && <GrowthList label="СИЛЬНЫЕ СТОРОНЫ" items={analyst.feedback.strengths} />}
       <GrowthList label="ТОЧКИ РОСТА" items={weaknesses} />
       {analyst && <GrowthList label="РЕКОМЕНДАЦИИ" items={analyst.feedback.recommendations} />}
-      {analyst && !demoMode && <AnalystChat sessionId={sessionId} token={token} />}
     </section>
-  );
-}
-
-function AnalystChat({ sessionId, token }: { sessionId: string; token: string }) {
-  const [history, setHistory] = useState<ChatMessage[]>([]);
-  const [question, setQuestion] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  async function send(event: FormEvent) {
-    event.preventDefault();
-    const value = question.trim();
-    if (!value || busy) return;
-    setQuestion("");
-    setError("");
-    setBusy(true);
-    try {
-      const { answer } = await api.chatWithAnalyst(token, sessionId, value, history);
-      setHistory([...history, { role: "user", content: value }, { role: "assistant", content: answer }]);
-    } catch (caught) {
-      setQuestion(value);
-      setError(caught instanceof ApiError ? caught.message : "Не удалось получить ответ аналитика");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="analyst-chat">
-      <p className="section-label">СПРОСИТЕ АНАЛИТИКА</p>
-      {history.map((message, index) => (
-        <div className={`analyst-chat-message analyst-chat-message--${message.role}`} key={`${index}-${message.content.slice(0, 12)}`}>
-          <span>{message.role === "user" ? "вы" : "аналитик"}</span>
-          <p>{message.content}</p>
-        </div>
-      ))}
-      {busy && <div className="analyst-chat-message analyst-chat-message--assistant"><span>аналитик</span><p>думаю…</p></div>}
-      {error && <p className="analyst-chat-error" role="alert">{error}</p>}
-      <form className="analyst-chat-form" onSubmit={send}>
-        <input
-          value={question}
-          onChange={(event) => setQuestion(event.target.value)}
-          placeholder="Например: с чего начать подтягивать слабые темы?"
-          maxLength={2000}
-          aria-label="Вопрос аналитику"
-        />
-        <button className="send-button" type="submit" disabled={busy || !question.trim()} aria-label="Отправить вопрос">
-          <Icon name="arrow" />
-        </button>
-      </form>
-    </div>
   );
 }
 

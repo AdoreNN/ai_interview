@@ -1,24 +1,10 @@
-export type ExperienceLevel = "intern" | "junior" | "middle" | "senior";
-export type SessionStatus = "created" | "in_progress" | "completed";
+import type { Session } from "./api-v2.generated";
 
-export interface AuthResponse {
-  id: string;
-  email: string;
-  access_token: string;
-  token_type: string;
-}
-
-export interface InterviewSession {
-  id: string;
-  title: string;
-  target_position: string;
-  experience_level: ExperienceLevel;
-  status: SessionStatus;
-  has_resume: boolean;
-  interview_started: boolean;
-  created_at: string;
-  updated_at: string;
-}
+export type ExperienceLevel = Session["level"];
+export type SessionStatus = Session["status"];
+export type InterviewSession = Pick<Session,
+  "session_id" | "title" | "target_position" | "level" | "status" | "mode" | "answer_limit_seconds"
+> & { has_resume: boolean; portfolio_ready?: boolean };
 
 export interface ChatMessage {
   role: "user" | "assistant";
@@ -63,6 +49,7 @@ export interface InterviewProgress {
 export interface InterviewResponse {
   status: SessionStatus;
   current_question: string | null;
+  question_id?: string;
   final_feedback: {
     skill_averages?: Record<string, number>;
     weaknesses?: string[];
@@ -72,14 +59,4 @@ export interface InterviewResponse {
   messages: ChatMessage[];
   // нет в демо-режиме: там прогресс считается на фронте
   progress?: InterviewProgress;
-}
-
-export interface ResumeResult {
-  parsed_resume: {
-    resume_topics: string[];
-    resume_experience: Record<string, number>;
-    target_position: string | null;
-    experience_level: ExperienceLevel | null;
-  };
-  questions: Array<{ topic: string; question: string; target_agent: string }>;
 }
