@@ -5,7 +5,7 @@ from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-class Settings(BaseSettings):
+class LLMSettings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
@@ -13,19 +13,6 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    app_env: Literal["development", "test", "production"] = Field(
-        default="development", validation_alias="APP_ENV"
-    )
-    database_url: str = Field(validation_alias="DATABASE_URL")
-    jwt_secret: SecretStr = Field(validation_alias="JWT_SECRET", min_length=32)
-    jwt_algorithm: str = Field(default="HS256", validation_alias="JWT_ALGORITHM")
-    access_token_expire_minutes: int = Field(
-        default=30, ge=1, le=1440, validation_alias="ACCESS_TOKEN_EXPIRE_MINUTES"
-    )
-    allowed_origins: str = Field(
-        default="http://localhost:3000", validation_alias="ALLOWED_ORIGINS"
-    )
-    # gigachat
     gigachat_credentials: SecretStr = Field(
         default=SecretStr(""), validation_alias="GIGACHAT_CREDENTIALS"
     )
@@ -40,6 +27,21 @@ class Settings(BaseSettings):
     )
     llm_mode: Literal["gigachat", "stub"] = Field(
         default="gigachat", validation_alias="LLM_MODE"
+    )
+
+
+class Settings(LLMSettings):
+    app_env: Literal["development", "test", "production"] = Field(
+        default="development", validation_alias="APP_ENV"
+    )
+    database_url: str = Field(validation_alias="DATABASE_URL")
+    jwt_secret: SecretStr = Field(validation_alias="JWT_SECRET", min_length=32)
+    jwt_algorithm: str = Field(default="HS256", validation_alias="JWT_ALGORITHM")
+    access_token_expire_minutes: int = Field(
+        default=30, ge=1, le=1440, validation_alias="ACCESS_TOKEN_EXPIRE_MINUTES"
+    )
+    allowed_origins: str = Field(
+        default="http://localhost:3000", validation_alias="ALLOWED_ORIGINS"
     )
     resume_parser_url: str = Field(
         default="http://resume-parser:8000", validation_alias="RESUME_PARSER_URL"
@@ -78,3 +80,8 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+@lru_cache
+def get_llm_settings() -> LLMSettings:
+    return LLMSettings()

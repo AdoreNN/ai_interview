@@ -3,7 +3,7 @@ from typing import Any
 
 from langchain_gigachat.chat_models import GigaChat
 
-from app.core.config import get_settings
+from app.core.config import get_llm_settings
 
 
 class StubStructuredLLM:
@@ -57,7 +57,7 @@ class StubLLM:
 
 @lru_cache
 def get_llm(temperature: float = 0.5) -> GigaChat | StubLLM:
-    settings = get_settings()
+    settings = get_llm_settings()
     if settings.llm_mode == "stub":
         return StubLLM()
     return GigaChat(

@@ -8,6 +8,7 @@
 - `backend` (`http://localhost:8000`) — FastAPI, JWT, управление сессиями, LangGraph-интервью;
 - `resume-parser` (`http://localhost:8001`) — извлечение текста PDF, анализ резюме, GitHub lookup и генерация персональных вопросов;
 - `analyst` (`http://localhost:8002`) — агент-аналитик: после завершения интервью считает статистику, пишет итоговый фидбек и отвечает на вопросы кандидата;
+- `interviewers` — приватный сервис типизированных ходов HR, Technical и Manager в сети Compose.
 - `db` — PostgreSQL 16;
 - таблица `sessions` хранит контекст резюме и состояние интервью между запросами.
 
@@ -65,11 +66,16 @@ Cookie имеет `HttpOnly`, `SameSite=Strict` и в production `Secure`. Ср�
 составляет 30 дней с последнего обновления. В БД хранится только SHA-256 токена.
 Отправляйте один запрос обновления за раз. При потере ответа с новой cookie потребуется вход.
 
-Перед запуском задайте одинаковый `SERVICE_JWT_SECRET` для backend, парсера и аналитика.
+Перед запуском задайте одинаковый `SERVICE_JWT_SECRET` для backend, парсера, аналитика и интервьюеров.
 Для production включите `APP_ENV=production`, HTTPS и замените оба ключа независимыми
 случайными значениями длиной не менее 32 символов. Backend подписывает сервисный JWT
 на 60 секунд с `aud=context` для парсера и `aud=analyst` для аналитика.
-Compose публикует порты агентов только на loopback. Проверки `/health` остаются открытыми.
+Порты парсера и аналитика доступны на loopback. Проверки `/health` остаются открытыми.
+
+В сети Compose `POST http://interviewers:8000/internal/v2/interviewers/{stage}/turn` принимает
+`StageTurnRequest` для `hr`, `tech` или `manager`.
+Для вызова нужен сервисный JWT с `aud=interviewers`. Ход с ответом возвращает оценку, а
+начало этапа и таймаут возвращают `evaluation: null`. [Контракт v2](contracts/v2/README.md)
 
 ## Сессии v2 (G-004)
 

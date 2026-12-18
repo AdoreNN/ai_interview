@@ -48,7 +48,7 @@ def v2_error(status: int, code: str, message: str, headers=None) -> JSONResponse
 async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
     message = exc.detail if isinstance(exc.detail, str) else "Request failed"
     headers = exc.headers or {}
-    if request.url.path.startswith("/api/v2/"):
+    if request.url.path.startswith(("/api/v2/", "/internal/v2/")):
         if isinstance(exc, DeadlinePassed):
             return v2_error(409, "deadline_passed", message, headers)
         codes = {
@@ -57,6 +57,7 @@ async def http_exception_handler(request: Request, exc: HTTPException) -> JSONRe
             404: "not_found",
             409: "conflict",
             429: "rate_limited",
+            503: "dependency_unavailable",
         }
         return v2_error(exc.status_code, codes.get(exc.status_code, "invalid_request"), message, headers)
     return JSONResponse(
@@ -67,7 +68,7 @@ async def http_exception_handler(request: Request, exc: HTTPException) -> JSONRe
 
 
 async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
-    if request.url.path.startswith("/api/v2/"):
+    if request.url.path.startswith(("/api/v2/", "/internal/v2/")):
         return v2_error(422, "invalid_request", "Request validation failed")
     details = [
         {"location": list(error["loc"]), "message": error["msg"], "type": error["type"]}

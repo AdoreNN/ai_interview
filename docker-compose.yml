@@ -97,6 +97,26 @@ services:
     networks:
       - grillo
 
+  interviewers:
+    build: *backend_build
+    command: ["uvicorn", "app.agents.api:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      APP_ENV: *app_env
+      SERVICE_JWT_SECRET: *service_jwt_secret
+      LLM_MODE: ${LLM_MODE:-stub}
+      GIGACHAT_CREDENTIALS: ${GIGACHAT_CREDENTIALS:-}
+      GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
+      GIGACHAT_MODEL: ${GIGACHAT_MODEL:-GigaChat-2-Pro}
+      GIGACHAT_VERIFY_SSL: ${GIGACHAT_VERIFY_SSL:-false}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    networks:
+      - grillo
+
   resume-parser:
     build:
       context: .
