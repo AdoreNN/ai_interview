@@ -11,6 +11,7 @@ from app.db.base import Base
 from app.db.session import engine
 from app.models.interview_session import InterviewSession
 from tests.test_sessions import VALID_SESSION, auth, register
+from tests.test_sessions_v2 import create
 
 MVP = "20261002_0002"
 VERSIONED = "20261213_0003"
@@ -137,24 +138,18 @@ def test_v2_sessions_are_inaccessible_to_v1_and_block_downgrade(client, reset_da
     command.upgrade(config, "head")
 
     sessions = InterviewSession.__table__
-    sid = uuid.uuid4()
-    with engine.begin() as conn:
-        conn.execute(
-            sessions.insert().values(
-                **VALID_SESSION,
-                id=sid,
-                user_id=uuid.UUID(owner["id"]),
-                api_version=2,
-            )
-        )
     login = client.post(
         "/api/v2/auth/sign-in", json={"email": owner["email"], "password": "secure-password"}
     )
     assert login.status_code == 200 and login.json()["user_id"] == owner["id"]
     refreshed = client.post("/api/v2/auth/refresh")
     assert refreshed.status_code == 200
-    view = client.get(f"/api/v2/sessions/{sid}", headers=auth(refreshed.json()["access_token"]))
-    assert view.status_code == 200 and view.json()["session_id"] == str(sid)
+    v2_headers = auth(refreshed.json()["access_token"])
+    added = create(client, v2_headers, "migrated-session")
+    assert added.status_code == 201
+    sid = uuid.UUID(added.json()["session_id"])
+    view = client.get(f"/api/v2/sessions/{sid}", headers=v2_headers)
+    assert view.status_code == 200 and view.json() == added.json()
 
     created = client.post("/api/v1/sessions", headers=headers, json=VALID_SESSION)
     assert created.status_code == 201

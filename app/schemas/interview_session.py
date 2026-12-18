@@ -46,7 +46,7 @@ class SessionResponse(BaseModel):
 
 
 class V2SessionResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(from_attributes=True, validate_by_name=True)
 
     session_id: uuid.UUID = Field(validation_alias="id")
     target_position: str
@@ -62,3 +62,25 @@ class V2SessionResponse(BaseModel):
     resume_job: None = None
     portfolio_job: None = None
     resume_version_id: None = None
+
+
+class V2SessionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1, max_length=120)
+    target_position: str = Field(min_length=1, max_length=160)
+    level: ExperienceLevel
+    mode: Literal["standard", "portfolio_defense"]
+    answer_limit_seconds: int = Field(strict=True, ge=30, le=600)
+
+    @field_validator("title", "target_position")
+    @classmethod
+    def reject_blank_text(cls, value: str) -> str:
+        if not value.strip() or "\0" in value:
+            raise ValueError("Invalid text")
+        return value
+
+
+class V2SessionsResponse(BaseModel):
+    items: list[V2SessionResponse]
+    next_cursor: uuid.UUID | None

@@ -11,7 +11,7 @@ def main() -> None:
     engine = create_engine(os.environ["DATABASE_URL"])
     inspector = inspect(engine)
     tables = set(inspector.get_table_names())
-    domain_tables = {"users", "sessions", "refresh_sessions"}
+    domain_tables = {"users", "sessions", "refresh_sessions", "session_revisions", "session_creations"}
 
     if sys.argv[1] == "present":
         if not domain_tables.issubset(tables):
@@ -21,6 +21,12 @@ def main() -> None:
         indexes = {item["name"] for item in inspector.get_indexes("sessions")}
         if "ix_sessions_user_id" not in indexes:
             raise SystemExit("sessions.user_id index is missing")
+        for table, columns in (
+            ("session_revisions", ["session_id", "revision"]),
+            ("session_creations", ["user_id", "idempotency_key"]),
+        ):
+            if inspector.get_pk_constraint(table)["constrained_columns"] != columns:
+                raise SystemExit(f"{table} primary key is invalid")
         columns = {item["name"] for item in inspector.get_columns("sessions")}
         required_columns = {"resume_context", "interview_state", "api_version", "mode", "answer_limit_seconds"}
         if not required_columns.issubset(columns):

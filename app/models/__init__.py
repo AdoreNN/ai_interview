@@ -4,12 +4,16 @@ from app.models.interview_session import (
     SessionStatus,
 )
 from app.models.refresh_session import RefreshSession
+from app.models.session_creation import SessionCreation
+from app.models.session_revision import SessionRevision
 from app.models.user import User
 
 __all__ = [
     "ExperienceLevel",
     "InterviewSession",
     "RefreshSession",
+    "SessionCreation",
+    "SessionRevision",
     "SessionStatus",
     "User",
 ]
