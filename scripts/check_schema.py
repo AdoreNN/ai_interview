@@ -11,7 +11,7 @@ def main() -> None:
     engine = create_engine(os.environ["DATABASE_URL"])
     inspector = inspect(engine)
     tables = set(inspector.get_table_names())
-    domain_tables = {"users", "sessions"}
+    domain_tables = {"users", "sessions", "refresh_sessions"}
 
     if sys.argv[1] == "present":
         if not domain_tables.issubset(tables):
@@ -22,7 +22,7 @@ def main() -> None:
         if "ix_sessions_user_id" not in indexes:
             raise SystemExit("sessions.user_id index is missing")
         columns = {item["name"] for item in inspector.get_columns("sessions")}
-        required_columns = {"resume_context", "interview_state", "api_version"}
+        required_columns = {"resume_context", "interview_state", "api_version", "mode", "answer_limit_seconds"}
         if not required_columns.issubset(columns):
             raise SystemExit(
                 f"missing integrated session columns: {sorted(required_columns - columns)}"

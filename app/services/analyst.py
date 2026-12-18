@@ -4,6 +4,7 @@ import httpx
 from fastapi import HTTPException, status
 
 from app.core.config import get_settings
+from grillo_service_auth import service_headers
 
 logger = logging.getLogger(__name__)
 
@@ -15,6 +16,7 @@ def build_feedback(state: dict) -> dict | None:
         response = httpx.post(
             f"{settings.analyst_url.rstrip('/')}/v1/feedback",
             json=state,
+            headers=service_headers("analyst"),
             timeout=settings.analyst_timeout,
         )
         response.raise_for_status()
@@ -35,6 +37,7 @@ def answer_question(interview: dict, feedback: dict | None, history: list[dict],
                 "history": history,
                 "question": question,
             },
+            headers=service_headers("analyst"),
             timeout=settings.analyst_timeout,
         )
         response.raise_for_status()

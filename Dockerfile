@@ -8,6 +8,7 @@ ENV UV_COMPILE_BYTECODE=1 \
 WORKDIR /app
 COPY --from=uv /uv /uvx /bin/
 COPY pyproject.toml uv.lock README.md ./
+COPY grillo_service_auth.py ./
 COPY app ./app
 RUN uv sync --frozen --no-dev --no-editable
 

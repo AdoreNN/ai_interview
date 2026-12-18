@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 import uuid
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -42,3 +43,22 @@ class SessionResponse(BaseModel):
                 "interview_started": session.interview_state is not None,
             }
         )
+
+
+class V2SessionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    session_id: uuid.UUID = Field(validation_alias="id")
+    target_position: str
+    level: ExperienceLevel = Field(validation_alias="experience_level")
+    mode: Literal["standard", "portfolio_defense", "targeted_drill"]
+    answer_limit_seconds: int = Field(ge=30, le=600)
+    status: SessionStatus
+    title: str
+    created_at: datetime
+    updated_at: datetime
+    resume: None = None
+    portfolio: None = None
+    resume_job: None = None
+    portfolio_job: None = None
+    resume_version_id: None = None

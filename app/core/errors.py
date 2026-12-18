@@ -1,8 +1,10 @@
 from typing import Any
+from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
 
 STATUS_CODES = {
@@ -22,9 +24,29 @@ def error_payload(code: str, message: str, details: list[dict[str, Any]] | None 
     return {"error": error}
 
 
-async def http_exception_handler(_: Request, exc: HTTPException) -> JSONResponse:
+class Error(BaseModel):
+    code: str
+    message: str
+    trace_id: str
+
+
+def error_responses(*statuses: int) -> dict:
+    return {status: {"model": Error} for status in statuses}
+
+
+def v2_error(status: int, code: str, message: str, headers=None) -> JSONResponse:
+    return JSONResponse(
+        status_code=status, headers=headers,
+        content=Error(code=code, message=message, trace_id=str(uuid4())).model_dump(),
+    )
+
+
+async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
     message = exc.detail if isinstance(exc.detail, str) else "Request failed"
     headers = exc.headers or {}
+    if request.url.path.startswith("/api/v2/"):
+        codes = {401: "unauthenticated", 404: "not_found", 409: "conflict", 429: "rate_limited"}
+        return v2_error(exc.status_code, codes.get(exc.status_code, "invalid_request"), message, headers)
     return JSONResponse(
         status_code=exc.status_code,
         content=error_payload(STATUS_CODES.get(exc.status_code, "http_error"), message),
@@ -32,7 +54,9 @@ async def http_exception_handler(_: Request, exc: HTTPException) -> JSONResponse
     )
 
 
-async def validation_exception_handler(_: Request, exc: RequestValidationError) -> JSONResponse:
+async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    if request.url.path.startswith("/api/v2/"):
+        return v2_error(422, "invalid_request", "Request validation failed")
     details = [
         {"location": list(error["loc"]), "message": error["msg"], "type": error["type"]}
         for error in exc.errors()

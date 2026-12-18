@@ -44,7 +44,35 @@ docker compose down
 uv run --project contracts/v2 --locked python contracts/v2/verify.py
 ```
 
-## API
+## Авторизация v2 (G-003)
+
+У v1 и v2 общие учётные записи. Access JWT действует только в своей версии API.
+
+| Запрос | Результат |
+|---|---|
+| `POST /api/v2/auth/sign-up` | `201 Token` и cookie, при повторной регистрации `409` |
+| `POST /api/v2/auth/sign-in` | `200 Token` и cookie, при неверных данных `401` |
+| `POST /api/v2/auth/refresh` | `200 Token` и новая cookie. Повтор старой даёт `401` |
+| `POST /api/v2/auth/sign-out` | `204`, удаление cookie и отзыв доступа для этого входа |
+| `GET /api/v2/sessions/{session_id}` | Своя сессия v2. Для чужой, отсутствующей или v1 возвращается `404` |
+
+При регистрации и входе отправляйте JSON с `email` и `password`. Для чтения сессии
+передавайте `Authorization: Bearer <access_token>`. Создание и список сессий v2 относятся к G-004.
+Вход v2 ограничен 10 попытками за календарную минуту на пару адрес клиента и email.
+При превышении API вернёт `429`. Счётчик хранится в памяти одного процесса.
+
+Браузер отправляет `grillo_refresh` на `/api/v2/auth` при обновлении и выходе.
+Cookie имеет `HttpOnly`, `SameSite=Strict` и в production `Secure`. Срок действия
+составляет 30 дней с последнего обновления. В БД хранится только SHA-256 токена.
+Отправляйте один запрос обновления за раз. При потере ответа с новой cookie потребуется вход.
+
+Перед запуском задайте одинаковый `SERVICE_JWT_SECRET` для backend, парсера и аналитика.
+Для production включите `APP_ENV=production`, HTTPS и замените оба ключа независимыми
+случайными значениями длиной не менее 32 символов. Backend подписывает сервисный JWT
+на 60 секунд с `aud=context` для парсера и `aud=analyst` для аналитика.
+Compose публикует порты агентов только на loopback. Проверки `/health` остаются открытыми.
+
+## API v1
 
 | Метод и путь | Авторизация | Назначение |
 |---|---|---|
@@ -88,6 +116,7 @@ uv run --project contracts/v2 --locked python contracts/v2/verify.py
 |---|---|
 | `DATABASE_URL`, `POSTGRES_*` | Подключение и контейнер PostgreSQL |
 | `JWT_SECRET`, `JWT_ALGORITHM` | Подпись access-токенов |
+| `SERVICE_JWT_SECRET` | Отдельный ключ подписи сервисных JWT |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Время жизни access-токена |
 | `ALLOWED_ORIGINS` | CORS origins через запятую |
 | `LLM_MODE` | `stub` для автономного запуска или `gigachat` |
@@ -120,6 +149,7 @@ docker compose up -d --wait db
 export APP_ENV=test
 export DATABASE_URL=postgresql+psycopg://grillo:grillo@127.0.0.1:5432/grillo
 export JWT_SECRET=test-secret-with-at-least-thirty-two-characters
+export SERVICE_JWT_SECRET=test-secret-for-internal-services-only
 export LLM_MODE=stub
 uv run alembic upgrade head
 uv run uvicorn app.main:app --reload
@@ -153,7 +183,10 @@ Backend автоматически выполняет `alembic upgrade head` п�
 uv run alembic revision --autogenerate -m "describe change"
 ```
 
-Доменная схема сохраняет две таблицы — `users` и `sessions`; `alembic_version` является служебной.
+Миграция `20261213_0004` создаёт `refresh_sessions` и добавляет в `sessions`
+режим интервью и лимит ответа. Перед откатом остановите запись и сохраните резервную
+копию. Команда `uv run alembic downgrade 20261213_0003` завершит все входы v2.
+Если уже есть интервью v2, откат заблокирован для сохранения их настроек.
 
 ### Совместимость с MVP (G-002)
 

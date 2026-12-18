@@ -32,6 +32,9 @@ dev = [
   "pytest-cov==6.2.1",
 ]
 
+[tool.setuptools]
+py-modules = ["grillo_service_auth"]
+
 [tool.setuptools.packages.find]
 include = ["app*"]
 

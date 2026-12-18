@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FORBIDDEN_PARTS = {".venv", "__pycache__", ".pytest_cache"}
 FORBIDDEN_SUFFIXES = {".pyc", ".pyo", ".so", ".dylib"}
 SECRET_ASSIGNMENT = re.compile(
-    r"^(?:GIGACHAT_CREDENTIALS|GITHUB_TOKEN|JWT_SECRET)=([^\s]+)",
+    r"^(?:GIGACHAT_CREDENTIALS|GITHUB_TOKEN|JWT_SECRET|SERVICE_JWT_SECRET)=([^\s]+)",
     re.MULTILINE,
 )
 PLACEHOLDER_MARKERS = ("<", "replace", "change-me", "test-secret", "${")

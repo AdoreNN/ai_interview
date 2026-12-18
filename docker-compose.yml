@@ -49,6 +49,7 @@ services:
       INTERVIEW_TECH_TOPICS: ${INTERVIEW_TECH_TOPICS:-4}
       INTERVIEW_MANAGER_TOPICS: ${INTERVIEW_MANAGER_TOPICS:-3}
       INTERVIEW_MAX_FOLLOWUPS: ${INTERVIEW_MAX_FOLLOWUPS:-2}
+      SERVICE_JWT_SECRET: ${SERVICE_JWT_SECRET:-development-only-service-secret-change-me-123456789}
       LLM_MODE: ${LLM_MODE:-stub}
       GIGACHAT_CREDENTIALS: ${GIGACHAT_CREDENTIALS:-}
       GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
@@ -84,6 +85,8 @@ services:
       context: .
       dockerfile: pdf_parser_agent/Dockerfile
     environment:
+      APP_ENV: ${APP_ENV:-development}
+      SERVICE_JWT_SECRET: ${SERVICE_JWT_SECRET:-development-only-service-secret-change-me-123456789}
       LLM_MODE: ${LLM_MODE:-stub}
       GIGACHAT_CREDENTIALS: ${GIGACHAT_CREDENTIALS:-}
       GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
@@ -94,7 +97,7 @@ services:
       MAX_RESUME_BYTES: ${MAX_RESUME_BYTES:-5000000}
       MAX_QUESTIONS: ${MAX_QUESTIONS:-8}
     ports:
-      - "${RESUME_PARSER_PORT:-8001}:8000"
+      - "127.0.0.1:${RESUME_PARSER_PORT:-8001}:8000"
     healthcheck:
       test:
         [
@@ -113,16 +116,18 @@ services:
 
   analyst:
     build:
-      context: ./analyst_agent
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: analyst_agent/Dockerfile
     environment:
+      APP_ENV: ${APP_ENV:-development}
+      SERVICE_JWT_SECRET: ${SERVICE_JWT_SECRET:-development-only-service-secret-change-me-123456789}
       LLM_MODE: ${LLM_MODE:-stub}
       GIGACHAT_CREDENTIALS: ${GIGACHAT_CREDENTIALS:-}
       GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
       GIGACHAT_MODEL: ${GIGACHAT_MODEL:-GigaChat-2-Pro}
       GIGACHAT_VERIFY_SSL: ${GIGACHAT_VERIFY_SSL:-false}
     ports:
-      - "${ANALYST_PORT:-8002}:8000"
+      - "127.0.0.1:${ANALYST_PORT:-8002}:8000"
     healthcheck:
       test:
         [

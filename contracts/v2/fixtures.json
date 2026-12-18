@@ -1160,7 +1160,7 @@
     "valid": true,
     "value": {
       "user_id": "10000000-0000-4000-8000-000000000009",
-      "email": "candidate@example.test",
+      "email": "candidate@example.com",
       "access_token": "fixture-only",
       "token_type": "Bearer",
       "expires_at": "2026-12-09T12:15:00Z"
@@ -2022,7 +2022,7 @@
     "direction": "request",
     "valid": true,
     "value": {
-      "email": "candidate@example.test",
+      "email": "candidate@example.com",
       "password": "fixture-only"
     }
   },
@@ -2032,7 +2032,7 @@
     "direction": "request",
     "valid": true,
     "value": {
-      "email": "candidate@example.test",
+      "email": "candidate@example.com",
       "password": "fixture-only"
     }
   },
@@ -2043,7 +2043,7 @@
     "valid": true,
     "value": {
       "user_id": "10000000-0000-4000-8000-000000000009",
-      "email": "candidate@example.test",
+      "email": "candidate@example.com",
       "access_token": "fixture-only",
       "token_type": "Bearer",
       "expires_at": "2026-12-09T12:15:00Z"
@@ -2057,7 +2057,7 @@
     "valid": true,
     "value": {
       "user_id": "10000000-0000-4000-8000-000000000009",
-      "email": "candidate@example.test",
+      "email": "candidate@example.com",
       "access_token": "fixture-only",
       "token_type": "Bearer",
       "expires_at": "2026-12-09T12:15:00Z"

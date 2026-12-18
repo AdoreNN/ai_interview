@@ -17,4 +17,5 @@ export JWT_SECRET="test-secret-with-at-least-thirty-two-characters"
 export LLM_MODE=stub
 uv sync --locked
 uv run --no-sync pytest -q
+(cd analyst_agent && ../.venv/bin/python -m pytest -q)
 echo "integrated test suite passed"

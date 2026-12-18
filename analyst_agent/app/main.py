@@ -1,7 +1,9 @@
 import logging
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
+
+from grillo_service_auth import require_service
 
 from app.graph import analyst_graph
 from app.llm import LLMOutputError
@@ -11,6 +13,7 @@ from app.stats import EmptyInterviewError
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title="analyst_agent")
+service_auth = Depends(require_service("analyst"))
 
 
 @app.exception_handler(EmptyInterviewError)
@@ -39,13 +42,13 @@ def health() -> dict:
     return {"status": "ok", "agent": "analyst_agent"}
 
 
-@app.post("/v1/feedback", response_model=FeedbackResponse)
+@app.post("/v1/feedback", response_model=FeedbackResponse, dependencies=[service_auth])
 def feedback(data: InterviewData) -> FeedbackResponse:
     result = analyst_graph.invoke({"mode": "feedback", "interview": data})
     return FeedbackResponse(stats=result["stats"], feedback=result["feedback"])
 
 
-@app.post("/v1/chat", response_model=ChatResponse)
+@app.post("/v1/chat", response_model=ChatResponse, dependencies=[service_auth])
 def chat(req: ChatRequest) -> ChatResponse:
     result = analyst_graph.invoke(
         {

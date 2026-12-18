@@ -3,6 +3,7 @@ from fastapi import HTTPException, status
 
 from app.core.config import get_settings
 from app.schemas.resume import ResumeParseResponse
+from grillo_service_auth import service_headers
 
 
 async def parse_resume(filename: str, content_type: str, content: bytes) -> ResumeParseResponse:
@@ -11,6 +12,7 @@ async def parse_resume(filename: str, content_type: str, content: bytes) -> Resu
         async with httpx.AsyncClient(timeout=45.0) as client:
             response = await client.post(
                 f"{settings.resume_parser_url.rstrip('/')}/v1/parse",
+                headers=service_headers("context"),
                 files={"file": (filename, content, content_type)},
             )
     except httpx.HTTPError as exc:

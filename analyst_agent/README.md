@@ -45,15 +45,17 @@ source .venv/bin/activate
 pip install -r requirements.txt
 
 cp .env.example .env # впишите GIGACHAT_CREDENTIALS
-uvicorn app.main:app --reload --port 8002
+PYTHONPATH=.. uvicorn app.main:app --reload --port 8002
 ```
 
-Проверка:
+Задайте в `.env` тот же `SERVICE_JWT_SECRET`, что и у backend. Для обеих ручек
+POST нужен сервисный JWT с `aud=analyst`. Пример проверки из `analyst_agent/`
 
 ```bash
 curl localhost:8002/health
 
-curl -s -X POST localhost:8002/v1/feedback \
+auth=$(PYTHONPATH=.. python -c 'from grillo_service_auth import service_headers; print(service_headers("analyst")["Authorization"])')
+curl -s -H "Authorization: $auth" localhost:8002/v1/feedback \
   -H "Content-Type: application/json" \
   -d @samples/sample_state.json | python3 -m json.tool --no-ensure-ascii
 ```
@@ -200,7 +202,7 @@ analyst_agent/
 
 ```bash
 pip install -r requirements.txt
-pytest -q # 28 тестов
+pytest -q
 ```
 
 Обращения к модели в тестах подменены заглушкой: тесты проверяют логику (подсчёты,
@@ -214,7 +216,7 @@ pytest -q # 28 тестов
 ## Docker
 
 ```bash
-docker build -t analyst_agent .
+docker build -f Dockerfile -t analyst_agent ..
 docker run --env-file .env -p 8002:8000 analyst_agent
 ```
 

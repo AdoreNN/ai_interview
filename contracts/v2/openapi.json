@@ -32,7 +32,7 @@
                   "signUp-token": {
                     "value": {
                       "user_id": "10000000-0000-4000-8000-000000000009",
-                      "email": "candidate@example.test",
+                      "email": "candidate@example.com",
                       "access_token": "fixture-only",
                       "token_type": "Bearer",
                       "expires_at": "2026-12-09T12:15:00Z"
@@ -81,7 +81,7 @@
               "examples": {
                 "signUp-credentials": {
                   "value": {
-                    "email": "candidate@example.test",
+                    "email": "candidate@example.com",
                     "password": "fixture-only"
                   }
                 }
@@ -111,7 +111,7 @@
                   "login-token": {
                     "value": {
                       "user_id": "10000000-0000-4000-8000-000000000009",
-                      "email": "candidate@example.test",
+                      "email": "candidate@example.com",
                       "access_token": "fixture-only",
                       "token_type": "Bearer",
                       "expires_at": "2026-12-09T12:15:00Z"
@@ -170,7 +170,7 @@
               "examples": {
                 "signIn-credentials": {
                   "value": {
-                    "email": "candidate@example.test",
+                    "email": "candidate@example.com",
                     "password": "fixture-only"
                   }
                 }
@@ -204,7 +204,7 @@
                   "refreshToken-token": {
                     "value": {
                       "user_id": "10000000-0000-4000-8000-000000000009",
-                      "email": "candidate@example.test",
+                      "email": "candidate@example.com",
                       "access_token": "fixture-only",
                       "token_type": "Bearer",
                       "expires_at": "2026-12-09T12:15:00Z"

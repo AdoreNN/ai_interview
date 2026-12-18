@@ -80,7 +80,9 @@ def test_resume_mvp_after_upgrade(client, reset_database, monkeypatch):
                 )
             )
 
-    command.upgrade(config, VERSIONED)
+    command.upgrade(config, "head")
+    command.downgrade(config, VERSIONED)
+    assert "refresh_sessions" not in sa.inspect(engine).get_table_names()
     command.downgrade(config, MVP)
     command.upgrade(config, "head")
     command.upgrade(config, "head")
@@ -132,7 +134,7 @@ def test_v2_sessions_are_inaccessible_to_v1_and_block_downgrade(client, reset_da
     owner = register(client, "mixed@example.com")
     headers = auth(owner["access_token"])
     config = reset_database
-    command.upgrade(config, VERSIONED)
+    command.upgrade(config, "head")
 
     sessions = InterviewSession.__table__
     sid = uuid.uuid4()
@@ -145,6 +147,15 @@ def test_v2_sessions_are_inaccessible_to_v1_and_block_downgrade(client, reset_da
                 api_version=2,
             )
         )
+    login = client.post(
+        "/api/v2/auth/sign-in", json={"email": owner["email"], "password": "secure-password"}
+    )
+    assert login.status_code == 200 and login.json()["user_id"] == owner["id"]
+    refreshed = client.post("/api/v2/auth/refresh")
+    assert refreshed.status_code == 200
+    view = client.get(f"/api/v2/sessions/{sid}", headers=auth(refreshed.json()["access_token"]))
+    assert view.status_code == 200 and view.json()["session_id"] == str(sid)
+
     created = client.post("/api/v1/sessions", headers=headers, json=VALID_SESSION)
     assert created.status_code == 201
     assert client.get("/api/v1/sessions", headers=headers).json() == [created.json()]

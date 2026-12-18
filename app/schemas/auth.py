@@ -1,3 +1,5 @@
+from datetime import datetime
+from typing import Literal
 import uuid
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
@@ -28,3 +30,18 @@ class AuthResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
 
+
+class SignUp(SignUpRequest):
+    model_config = ConfigDict(extra="forbid")
+
+
+class SignIn(SignInRequest):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Token(BaseModel):
+    user_id: uuid.UUID
+    email: EmailStr
+    access_token: str
+    token_type: Literal["Bearer"] = "Bearer"
+    expires_at: datetime

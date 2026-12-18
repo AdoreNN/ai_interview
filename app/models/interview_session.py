@@ -44,6 +44,14 @@ class InterviewSession(TimestampMixin, Base):
     api_version: Mapped[int] = mapped_column(
         SmallInteger, CheckConstraint("api_version IN (1, 2)", name="api_version"), server_default="1"
     )
+    mode: Mapped[str] = mapped_column(
+        String(32), CheckConstraint("mode IN ('standard', 'portfolio_defense', 'targeted_drill')", name="mode"),
+        server_default="standard",
+    )
+    answer_limit_seconds: Mapped[int] = mapped_column(
+        SmallInteger, CheckConstraint("answer_limit_seconds BETWEEN 30 AND 600", name="answer_limit_seconds"),
+        server_default="120",
+    )
     title: Mapped[str] = mapped_column(String(120), nullable=False)
     target_position: Mapped[str] = mapped_column(String(160), nullable=False)
     experience_level: Mapped[ExperienceLevel] = mapped_column(
