@@ -1,4 +1,5 @@
 from app.models.attempt import AttemptBalance, AttemptReservation
+from app.models.interview_mutation import InterviewMutation
 from app.models.interview_session import (
     ExperienceLevel,
     InterviewSession,
@@ -14,6 +15,7 @@ __all__ = [
     "AttemptBalance",
     "AttemptReservation",
     "ExperienceLevel",
+    "InterviewMutation",
     "InterviewSession",
     "Job",
     "RefreshSession",

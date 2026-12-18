@@ -18,6 +18,7 @@ from app.db.session import SessionLocal
 from app.models.interview_session import InterviewSession, SessionStatus
 from app.models.job import Job
 from app.services.analyst import request_feedback
+from app.services.interviews_v2 import timeout_question
 from app.services.jobs import JobLease, claim_job, complete_job, fail_job
 from grillo_service_auth import service_secret
 
@@ -69,7 +70,25 @@ def finalize_report(lease: JobLease) -> JobOutput:
     )
 
 
-HANDLERS = {"finalize_report": finalize_report}
+def expire_question(lease: JobLease) -> JobOutput:
+    try:
+        question_id = uuid.UUID(lease.payload["question_id"])
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
+        raise InvalidJobInput("A question identifier is required") from exc
+    if lease.revision is None:
+        raise InvalidJobInput("A question revision is required")
+
+    return JobOutput(
+        result={
+            "resource_type": "interview",
+            "resource_id": str(lease.session_id),
+            "href": f"/api/v2/sessions/{lease.session_id}/interview",
+        },
+        publish=lambda db: timeout_question(db, lease.session_id, question_id),
+    )
+
+
+HANDLERS = {"finalize_report": finalize_report, "timeout_question": expire_question}
 
 
 def _failure(exc: Exception) -> tuple[Error, bool]:

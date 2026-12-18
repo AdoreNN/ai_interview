@@ -29,6 +29,11 @@ class Error(BaseModel):
     trace_id: str
 
 
+class DeadlinePassed(HTTPException):
+    def __init__(self) -> None:
+        super().__init__(409, "The question deadline has passed")
+
+
 def error_responses(*statuses: int) -> dict:
     return {status: {"model": Error} for status in statuses}
 
@@ -44,6 +49,8 @@ async def http_exception_handler(request: Request, exc: HTTPException) -> JSONRe
     message = exc.detail if isinstance(exc.detail, str) else "Request failed"
     headers = exc.headers or {}
     if request.url.path.startswith("/api/v2/"):
+        if isinstance(exc, DeadlinePassed):
+            return v2_error(409, "deadline_passed", message, headers)
         codes = {
             401: "unauthenticated",
             402: "entitlement_required",

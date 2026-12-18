@@ -9,6 +9,7 @@ def check_keys(inspector: Inspector) -> None:
     for table, columns in (
         ("attempt_balances", ["user_id"]),
         ("attempt_reservations", ["session_id"]),
+        ("interview_mutations", ["user_id", "operation", "idempotency_key"]),
         ("session_revisions", ["session_id", "revision"]),
         ("session_creations", ["user_id", "idempotency_key"]),
     ):
@@ -29,7 +30,7 @@ def main() -> None:
     tables = set(inspector.get_table_names())
     domain_tables = {
         "users", "sessions", "refresh_sessions", "session_revisions", "session_creations", "jobs",
-        "attempt_balances", "attempt_reservations",
+        "attempt_balances", "attempt_reservations", "interview_mutations",
     }
 
     if sys.argv[1] == "present":

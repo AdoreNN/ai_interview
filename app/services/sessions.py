@@ -43,11 +43,13 @@ def list_interview_sessions(db: Session, current_user: User) -> list[InterviewSe
 
 
 def get_interview_session(
-    db: Session, current_user: User, session_id: uuid.UUID, *, api_version: int = 1
+    db: Session, current_user: User, session_id: uuid.UUID, *, api_version: int = 1,
+    lock: bool = False,
 ) -> InterviewSession:
-    interview = db.scalar(
-        _owned_sessions(current_user, api_version).where(InterviewSession.id == session_id)
-    )
+    statement = _owned_sessions(current_user, api_version).where(InterviewSession.id == session_id)
+    if lock:
+        statement = statement.with_for_update().execution_options(populate_existing=True)
+    interview = db.scalar(statement)
     if interview is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
     return interview
