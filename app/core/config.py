@@ -45,6 +45,11 @@ class Settings(BaseSettings):
         default="http://resume-parser:8000", validation_alias="RESUME_PARSER_URL"
     )
     analyst_url: str = Field(default="http://analyst:8000", validation_alias="ANALYST_URL")
+    stt_url: str = Field(default="", validation_alias="STT_URL")
+    stt_token: SecretStr = Field(default=SecretStr(""), validation_alias="STT_TOKEN")
+    stt_language: Literal["auto", "ru", "ru-en", "en"] = Field(
+        default="auto", validation_alias="STT_LANGUAGE"
+    )
     tts_url: str = Field(default="", validation_alias="TTS_URL")
     tts_token: SecretStr = Field(default=SecretStr(""), validation_alias="TTS_TOKEN")
     analyst_timeout: float = Field(default=90.0, gt=0, validation_alias="ANALYST_TIMEOUT")

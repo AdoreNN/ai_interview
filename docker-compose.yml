@@ -44,6 +44,9 @@ services:
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000}
       RESUME_PARSER_URL: http://resume-parser:8000
       ANALYST_URL: http://analyst:8000
+      STT_URL: ${STT_URL:-}
+      STT_TOKEN: ${STT_TOKEN:-}
+      STT_LANGUAGE: ${STT_LANGUAGE:-auto}
       TTS_URL: ${TTS_URL:-}
       TTS_TOKEN: ${TTS_TOKEN:-}
       MAX_RESUME_BYTES: ${MAX_RESUME_BYTES:-5000000}

@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, File, HTTPException, Response, UploadFile, status
 
 from app.api.dependencies import CurrentUser, DbSession
 from app.core.config import get_settings
@@ -9,6 +9,7 @@ from app.schemas.interview import (
     AnalystChatResponse,
     InterviewAnswer,
     InterviewResponse,
+    InterviewTranscription,
 )
 from app.models.interview_session import SessionStatus
 from app.services.interviews import (
@@ -19,6 +20,7 @@ from app.services.interviews import (
 )
 from app.services.sessions import get_interview_session
 from app.services.speech import stream_speech, synthesize
+from app.services.transcription import MAX_AUDIO_BYTES, transcribe
 
 
 router = APIRouter(prefix="/sessions", tags=["interview-dialogue"])
@@ -29,6 +31,7 @@ def _response(interview) -> InterviewResponse:
     return InterviewResponse(
         status=interview.status,
         tts_enabled=bool(get_settings().tts_url),
+        stt_enabled=bool(get_settings().stt_url),
         current_question=state.get("current_question"),
         final_feedback=state.get("final_feedback"),
         evaluation_log=state.get("evaluation_log", []),
@@ -67,6 +70,22 @@ def answer(
 ) -> InterviewResponse:
     interview = get_interview_session(db, current_user, session_id)
     return _response(answer_interview(db, interview, payload.answer))
+
+
+@router.post("/{session_id}/interview/transcribe", response_model=InterviewTranscription)
+def transcribe_answer(
+    session_id: uuid.UUID, db: DbSession, current_user: CurrentUser,
+    file: UploadFile = File(...),
+) -> InterviewTranscription:
+    interview = get_interview_session(db, current_user, session_id)
+    if interview.status != SessionStatus.IN_PROGRESS:
+        raise HTTPException(status_code=409, detail="Интервью не активно")
+    if not (file.content_type or "").startswith("audio/") and file.content_type != "video/webm":
+        raise HTTPException(status_code=422, detail="Ожидается аудиозапись")
+    content = file.file.read(MAX_AUDIO_BYTES + 1)
+    if len(content) > MAX_AUDIO_BYTES:
+        raise HTTPException(status_code=413, detail="Слишком большая аудиозапись")
+    return InterviewTranscription(text=transcribe(content))
 
 
 @router.get(

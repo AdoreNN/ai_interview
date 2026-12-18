@@ -2,6 +2,7 @@ import { FormEvent, KeyboardEvent, ReactNode, useCallback, useEffect, useMemo, u
 import { api, ApiError } from "./api";
 import { Icon } from "./Icons";
 import { playPcmStream } from "./audioStream";
+import { useAnswerRecorder } from "./answerRecorder";
 import type {
   ChatMessage,
   ExperienceLevel,
@@ -755,6 +756,13 @@ function InterviewView({
     if (audioContext.current) void audioContext.current.close();
   }, []);
   const canSpeak = interview.tts_enabled && !demoMode;
+  const canRecord = interview.stt_enabled && !demoMode;
+  const recording = useAnswerRecorder(
+    (audio, signal) => api.transcribeAnswer(token, session.id, audio, signal),
+    text => setAnswer(previous => previous.trim() ? previous.trimEnd() + " " + text : text),
+    error => onError(messageFor(error)),
+  );
+  const recordingBusy = recording.state !== "idle";
   const speechIndex = speechCursor === null ? -1 : interview.messages.findIndex(
     (message, index) => index >= speechCursor && message.role === "assistant",
   );
@@ -784,7 +792,7 @@ function InterviewView({
 
   async function submitAnswer() {
     const value = answer.trim();
-    if (!value || sending || interview.status === "completed") return;
+    if (!value || sending || recordingBusy || interview.status === "completed") return;
     setAnswer("");
     if (textarea.current) textarea.current.style.height = "auto";
     setSending(true);
@@ -924,16 +932,28 @@ function InterviewView({
               onKeyDown={onKeyDown}
               placeholder="Ответьте своими словами…"
               rows={1}
-              disabled={sending || loading}
+              disabled={sending || loading || recordingBusy}
               aria-label="Ответ на вопрос"
             />
             <div className="composer-foot">
               <span><kbd>Enter</kbd> отправить · <kbd>Shift ↵</kbd> новая строка</span>
               <span className="char-count">{answer.length > 0 ? answer.length : ""}</span>
+              {canRecord && (
+                <button
+                  type="button"
+                  className="button button--ghost"
+                  disabled={sending || loading || (recording.state !== "recording" && (recordingBusy || speechIndex >= 0))}
+                  onClick={() => recording.state === "recording" ? recording.stop() : void recording.start()}
+                >
+                  {recording.state === "recording" ? "Завершить запись"
+                    : recording.state === "transcribing" ? "Распознаю…"
+                    : recording.state === "requesting" ? "Подключаю микрофон…" : "Записать ответ"}
+                </button>
+              )}
               <button
                 className="send-button"
                 aria-label="Отправить ответ"
-                disabled={!answer.trim() || sending}
+                disabled={!answer.trim() || sending || recordingBusy}
                 onClick={() => void submitAnswer()}
               >
                 <Icon name="arrow" />

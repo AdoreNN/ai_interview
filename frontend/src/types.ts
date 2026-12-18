@@ -62,6 +62,7 @@ export interface InterviewProgress {
 
 export interface InterviewResponse {
   tts_enabled?: boolean;
+  stt_enabled?: boolean;
   status: SessionStatus;
   current_question: string | null;
   final_feedback: {

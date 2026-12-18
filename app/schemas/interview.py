@@ -36,12 +36,17 @@ class InterviewProgress(BaseModel):
 
 class InterviewResponse(BaseModel):
     tts_enabled: bool = False
+    stt_enabled: bool = False
     status: SessionStatus
     current_question: str | None
     final_feedback: dict[str, Any] | None
     evaluation_log: list[dict[str, Any]]
     messages: list[InterviewMessage]
     progress: InterviewProgress
+
+
+class InterviewTranscription(BaseModel):
+    text: str
 
 
 class AnalystChatRequest(BaseModel):

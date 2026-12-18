@@ -115,3 +115,19 @@ def test_interview_audio_uses_saved_assistant_message(client, monkeypatch):
     assert audio.headers["content-type"] == "audio/wav"
     assert audio.content == b"test audio"
     assert spoken == [first_turn["messages"][0]["content"]]
+
+
+def test_transcription_is_editable_and_owner_only(client, monkeypatch):
+    owner = register(client, "speech-owner@example.com")
+    outsider = register(client, "speech-outsider@example.com")
+    headers = auth(owner["access_token"])
+    session = create_session(client, owner["access_token"])
+    path = f"/api/v1/sessions/{session['id']}/interview"
+    client.post(f"{path}/start", headers=headers)
+    monkeypatch.setattr("app.api.routes.interviews.transcribe", lambda audio: "Ответ из записи")
+    file = {"file": ("response.webm", b"test audio", "audio/webm")}
+    assert client.post(f"{path}/transcribe", headers=auth(outsider["access_token"]), files=file).status_code == 404
+    response = client.post(f"{path}/transcribe", headers=headers, files=file)
+    assert response.status_code == 200 and response.json() == {"text": "Ответ из записи"}
+    state = client.get(path, headers=headers).json()
+    assert len(state["messages"]) == 1

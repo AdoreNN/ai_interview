@@ -98,6 +98,15 @@ export const api = {
       token,
     ),
 
+  transcribeAnswer: async (token: string, sessionId: string, audio: Blob, signal: AbortSignal) => {
+    const body = new FormData();
+    body.append("file", audio, "answer");
+    const result = await request<{ text: string }>(
+      `/sessions/${sessionId}/interview/transcribe`, { method: "POST", body, signal }, token,
+    );
+    return result.text;
+  },
+
   interviewAudioStream: (token: string, sessionId: string, index: number, signal: AbortSignal) =>
     requestResponse(
       `/sessions/${sessionId}/interview/messages/${index}/audio?stream=true`, { signal }, token,

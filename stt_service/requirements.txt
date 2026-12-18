@@ -1,0 +1,11 @@
+transformers==4.57.3
+numpy
+onnx
+onnxruntime
+hydra-core
+omegaconf
+sentencepiece
+tqdm
+imageio-ffmpeg==0.6.0
+fastapi==0.116.1
+uvicorn==0.35.0
