@@ -23,7 +23,7 @@ SPEAKER = os.getenv("QWEN_TTS_SPEAKER", "Ryan")
 LANGUAGE = os.getenv("QWEN_TTS_LANGUAGE", "Russian")
 DEVICE = os.getenv("QWEN_TTS_DEVICE", "cpu")
 TOKEN = os.getenv("TTS_TOKEN", "")
-TEMPERATURE = float(os.getenv("QWEN_TTS_TEMPERATURE", "0.55"))
+TEMPERATURE = float(os.getenv("QWEN_TTS_TEMPERATURE", "0.65"))
 LOG_TEXT = os.getenv("QWEN_TTS_LOG_TEXT", "0") == "1"
 logger = logging.getLogger("uvicorn.error")
 

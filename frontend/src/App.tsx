@@ -3,6 +3,7 @@ import { api, ApiError } from "./api";
 import { Icon } from "./Icons";
 import { playPcmStream } from "./audioStream";
 import { useAnswerRecorder } from "./answerRecorder";
+import { downloadInterviewReport } from "./interviewReport";
 import type {
   ChatMessage,
   ExperienceLevel,
@@ -749,6 +750,7 @@ function InterviewView({
 }) {
   const [answer, setAnswer] = useState("");
   const [sending, setSending] = useState(false);
+  const [savingReport, setSavingReport] = useState(false);
   const [speechCursor, setSpeechCursor] = useState<number | null>(null);
   const audioContext = useRef<AudioContext | null>(null);
   const advanceSpeech = useCallback((index: number) => setSpeechCursor(index + 1), []);
@@ -843,6 +845,18 @@ function InterviewView({
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       void submitAnswer();
+    }
+  }
+
+  async function saveReport() {
+    setSavingReport(true);
+    onError("");
+    try {
+      await downloadInterviewReport(session, interview);
+    } catch {
+      onError("Не удалось сохранить PDF-отчёт. Попробуйте ещё раз.");
+    } finally {
+      setSavingReport(false);
     }
   }
 
@@ -965,7 +979,9 @@ function InterviewView({
       ) : (
         <div className="completion-bar">
           <span><Icon name="check" /> Интервью завершено</span>
-          <button className="button button--secondary" onClick={() => window.print()}>Сохранить результат</button>
+          <button className="button button--secondary" disabled={savingReport || !interview.final_feedback} onClick={() => void saveReport()}>
+            {savingReport ? "Создаю PDF…" : "Сохранить результат"}
+          </button>
         </div>
       )}
     </div>

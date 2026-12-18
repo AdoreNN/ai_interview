@@ -11,12 +11,14 @@
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",
+    "pdfmake": "0.2.20",
     "react": "latest",
     "react-dom": "latest",
     "typescript": "latest",
     "vite": "latest"
   },
   "devDependencies": {
+    "@types/pdfmake": "0.2.12",
     "@types/react": "latest",
     "@types/react-dom": "latest",
     "playwright": "^1.63.0"

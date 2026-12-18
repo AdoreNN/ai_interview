@@ -8,7 +8,7 @@ services:
     environment:
       QWEN_TTS_SPEAKER: ${QWEN_TTS_SPEAKER:-Ryan}
       QWEN_TTS_LANGUAGE: ${QWEN_TTS_LANGUAGE:-Russian}
-      QWEN_TTS_TEMPERATURE: ${QWEN_TTS_TEMPERATURE:-0.55}
+      QWEN_TTS_TEMPERATURE: ${QWEN_TTS_TEMPERATURE:-0.65}
       QWEN_TTS_THREADS: ${QWEN_TTS_THREADS:-4}
     volumes:
       - qwen_tts_models:/models
