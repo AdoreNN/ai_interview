@@ -1,5 +1,5 @@
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -77,7 +77,12 @@ def _release(job: Job, status: str) -> None:
     job.lease_expires_at = None
 
 
-def claim_job(db: Session, lease_for: timedelta) -> JobLease | None:
+def claim_job(
+    db: Session,
+    lease_for: timedelta,
+    *,
+    job_types: Collection[str] | None = None,
+) -> JobLease | None:
     if lease_for <= timedelta(0):
         raise ValueError("Lease duration must be positive")
 
@@ -95,6 +100,8 @@ def claim_job(db: Session, lease_for: timedelta) -> JobLease | None:
         .with_for_update(skip_locked=True)
         .execution_options(populate_existing=True)
     )
+    if job_types is not None:
+        eligible = eligible.where(Job.job_type.in_(job_types))
     while (job := db.scalar(eligible)) is not None:
         if job.attempts == job.max_attempts:
             _release(job, "failed")

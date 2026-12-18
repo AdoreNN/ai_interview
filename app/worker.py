@@ -1,0 +1,160 @@
+import logging
+import signal
+import uuid
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import timedelta
+from threading import Event
+from time import monotonic
+
+import httpx
+from sqlalchemy import DateTime, func, select
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.core.errors import Error
+from app.db.session import SessionLocal
+from app.models.interview_session import InterviewSession, SessionStatus
+from app.models.job import Job
+from app.services.analyst import request_feedback
+from app.services.jobs import JobLease, claim_job, complete_job, fail_job
+from grillo_service_auth import service_secret
+
+logger = logging.getLogger(__name__)
+RETRY_DELAY = timedelta(seconds=5)
+
+
+class InvalidJobInput(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class JobOutput:
+    result: dict[str, str]
+    publish: Callable[[Session], None]
+    is_current: Callable[[Session, Job], bool] | None = None
+
+
+def finalize_report(lease: JobLease) -> JobOutput:
+    snapshot = lease.payload.get("interview")
+    if (
+        lease.revision is None
+        or not isinstance(snapshot, dict)
+        or snapshot.get("session_id") != str(lease.session_id)
+        or snapshot.get("finished") is not True
+    ):
+        raise InvalidJobInput("A finished interview snapshot is required")
+
+    report = request_feedback(snapshot)
+
+    def is_current(db: Session, job: Job) -> bool:
+        session = db.get_one(InterviewSession, job.session_id)
+        return session.api_version == 2 and session.status == SessionStatus.COMPLETED
+
+    def publish(db: Session) -> None:
+        session = db.get_one(InterviewSession, lease.session_id)
+        state = session.interview_state or snapshot
+        feedback = state.get("final_feedback") or {}
+        session.interview_state = {**state, "final_feedback": {**feedback, "analyst": report}}
+
+    return JobOutput(
+        result={
+            "resource_type": "report",
+            "resource_id": str(lease.session_id),
+            "href": f"/api/v2/sessions/{lease.session_id}/report",
+        },
+        publish=publish,
+        is_current=is_current,
+    )
+
+
+HANDLERS = {"finalize_report": finalize_report}
+
+
+def _failure(exc: Exception) -> tuple[Error, bool]:
+    status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+    invalid = isinstance(exc, InvalidJobInput) or status in (400, 404, 409, 413, 415, 422)
+    temporary = status in (408, 429, 500, 502, 503, 504) or isinstance(
+        exc, (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError)
+    )
+    return Error(
+        code="invalid_request" if invalid else "dependency_unavailable",
+        message="Invalid job input" if invalid else "Job execution failed",
+        trace_id=str(uuid.uuid4()),
+    ), temporary
+
+
+def _record_failure(lease: JobLease, exc: Exception) -> None:
+    error, temporary = _failure(exc)
+    with SessionLocal.begin() as db:
+        retry_at = None
+        if temporary:
+            now = db.execute(select(func.clock_timestamp(type_=DateTime(timezone=True)))).scalar_one()
+            retry_at = now + RETRY_DELAY
+        accepted = fail_job(db, lease, error, retry_at=retry_at)
+    logger.warning(
+        "job_id=%s trace_id=%s failure=%s recorded=%s",
+        lease.job_id,
+        error.trace_id,
+        type(exc).__name__,
+        accepted,
+    )
+
+
+def process_one(handlers: Mapping[str, Callable[[JobLease], JobOutput]] = HANDLERS) -> bool:
+    lease_for = timedelta(seconds=max(120, get_settings().analyst_timeout + 30))
+    with SessionLocal.begin() as db:
+        lease = claim_job(db, lease_for, job_types=handlers.keys())
+    if lease is None:
+        return False
+
+    started = monotonic()
+    try:
+        # The lease is committed before the handler receives its snapshot.
+        output = handlers[lease.job_type](lease)
+    except Exception as exc:
+        _record_failure(lease, exc)
+        return True
+
+    with SessionLocal.begin() as db:
+        check = output.is_current
+        accepted = complete_job(
+            db,
+            lease,
+            output.result,
+            is_current=(lambda job: check(db, job)) if check else None,
+        )
+        if accepted:
+            output.publish(db)
+    logger.info(
+        "job_id=%s job_type=%s published=%s duration_seconds=%.3f",
+        lease.job_id,
+        lease.job_type,
+        accepted,
+        monotonic() - started,
+    )
+    return True
+
+
+def main() -> None:
+    service_secret()
+    logging.basicConfig(level=logging.INFO)
+    stop = Event()
+
+    def request_stop(_signal, _frame):
+        stop.set()
+
+    signal.signal(signal.SIGTERM, request_stop)
+    signal.signal(signal.SIGINT, request_stop)
+    while not stop.is_set():
+        try:
+            if process_one():
+                continue
+        except SQLAlchemyError as exc:
+            logger.warning("database_error=%s", type(exc).__name__)
+        stop.wait(1)
+
+
+if __name__ == "__main__":
+    main()

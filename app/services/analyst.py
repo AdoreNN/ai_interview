@@ -9,24 +9,35 @@ from grillo_service_auth import service_headers
 logger = logging.getLogger(__name__)
 
 
+def request_feedback(state: dict) -> dict:
+    settings = get_settings()
+    response = httpx.post(
+        f"{settings.analyst_url.rstrip('/')}/v1/feedback",
+        json=state,
+        headers=service_headers("analyst"),
+        timeout=settings.analyst_timeout,
+    )
+    response.raise_for_status()
+    data = response.json()
+    if not isinstance(data, dict) or not all(
+        isinstance(data.get(key), dict) for key in ("stats", "feedback")
+    ):
+        raise ValueError("Invalid analyst feedback response")
+    return data
+
+
 def build_feedback(state: dict) -> dict | None:
     """Итоговый разбор интервью от analyst_agent; None, если сервис недоступен."""
-    settings = get_settings()
     try:
-        response = httpx.post(
-            f"{settings.analyst_url.rstrip('/')}/v1/feedback",
-            json=state,
-            headers=service_headers("analyst"),
-            timeout=settings.analyst_timeout,
-        )
-        response.raise_for_status()
-        return response.json()
+        return request_feedback(state)
     except (httpx.HTTPError, ValueError) as exc:
         logger.warning("Analyst feedback unavailable: %s", type(exc).__name__)
         return None
 
 
-def answer_question(interview: dict, feedback: dict | None, history: list[dict], question: str) -> str:
+def answer_question(
+    interview: dict, feedback: dict | None, history: list[dict], question: str
+) -> str:
     settings = get_settings()
     try:
         response = httpx.post(

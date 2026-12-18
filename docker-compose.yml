@@ -32,13 +32,13 @@ services:
       - grillo
 
   backend:
-    build:
+    build: &backend_build
       context: .
       dockerfile: Dockerfile
     environment:
-      APP_ENV: ${APP_ENV:-development}
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-grillo}:${POSTGRES_PASSWORD:-grillo}@db:5432/${POSTGRES_DB:-grillo}
-      JWT_SECRET: ${JWT_SECRET:-development-only-secret-change-me-123456789}
+      APP_ENV: &app_env ${APP_ENV:-development}
+      DATABASE_URL: &database_url postgresql+psycopg://${POSTGRES_USER:-grillo}:${POSTGRES_PASSWORD:-grillo}@db:5432/${POSTGRES_DB:-grillo}
+      JWT_SECRET: &jwt_secret ${JWT_SECRET:-development-only-secret-change-me-123456789}
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-30}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000}
@@ -49,7 +49,7 @@ services:
       INTERVIEW_TECH_TOPICS: ${INTERVIEW_TECH_TOPICS:-4}
       INTERVIEW_MANAGER_TOPICS: ${INTERVIEW_MANAGER_TOPICS:-3}
       INTERVIEW_MAX_FOLLOWUPS: ${INTERVIEW_MAX_FOLLOWUPS:-2}
-      SERVICE_JWT_SECRET: ${SERVICE_JWT_SECRET:-development-only-service-secret-change-me-123456789}
+      SERVICE_JWT_SECRET: &service_jwt_secret ${SERVICE_JWT_SECRET:-development-only-service-secret-change-me-123456789}
       LLM_MODE: ${LLM_MODE:-stub}
       GIGACHAT_CREDENTIALS: ${GIGACHAT_CREDENTIALS:-}
       GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
@@ -76,6 +76,23 @@ services:
       timeout: 3s
       retries: 20
       start_period: 5s
+    restart: unless-stopped
+    networks:
+      - grillo
+
+  worker:
+    build: *backend_build
+    command: ["python", "-m", "app.worker"]
+    environment:
+      APP_ENV: *app_env
+      DATABASE_URL: *database_url
+      JWT_SECRET: *jwt_secret
+      SERVICE_JWT_SECRET: *service_jwt_secret
+      ANALYST_URL: http://analyst:8000
+      ANALYST_TIMEOUT: ${ANALYST_TIMEOUT:-90}
+    depends_on:
+      backend:
+        condition: service_healthy
     restart: unless-stopped
     networks:
       - grillo
