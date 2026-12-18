@@ -6,6 +6,10 @@ from sqlalchemy.engine import Inspector
 
 
 def check_keys(inspector: Inspector) -> None:
+    if "ck_sessions_failed_v2_only" not in {
+        item["name"] for item in inspector.get_check_constraints("sessions")
+    }:
+        raise SystemExit("Product version check for failed sessions is missing")
     for table, columns in (
         ("attempt_balances", ["user_id"]),
         ("attempt_reservations", ["session_id"]),

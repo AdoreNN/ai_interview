@@ -11,6 +11,7 @@ from app.core.errors import Error
 from app.models.interview_session import InterviewSession
 from app.models.job import Job
 from app.models.session_revision import SessionRevision
+from app.services.interview_state import TURN_JOB_TYPES, fail_current_turn
 
 
 @dataclass(frozen=True)
@@ -77,6 +78,25 @@ def _release(job: Job, status: str) -> None:
     job.lease_expires_at = None
 
 
+def _lock_session(
+    db: Session, session_id: uuid.UUID, *, skip_locked: bool = False
+) -> InterviewSession | None:
+    return db.scalar(
+        select(InterviewSession)
+        .where(InterviewSession.id == session_id)
+        .with_for_update(skip_locked=skip_locked)
+        .execution_options(populate_existing=True)
+    )
+
+
+def _fail_terminal(db: Session, job: Job, error: dict, session: InterviewSession | None) -> None:
+    _release(job, "failed")
+    job.error = error
+    if session is not None:
+        fail_current_turn(db, session, job)
+    db.flush()
+
+
 def claim_job(
     db: Session,
     lease_for: timedelta,
@@ -104,9 +124,19 @@ def claim_job(
         eligible = eligible.where(Job.job_type.in_(job_types))
     while (job := db.scalar(eligible)) is not None:
         if job.attempts == job.max_attempts:
-            _release(job, "failed")
-            job.error = _terminal_error("dependency_unavailable", "Job attempt budget exhausted")
-            db.flush()
+            session = None
+            if job.job_type in TURN_JOB_TYPES:
+                # This claim already holds the Job lock. Never wait for the session here.
+                session = _lock_session(db, job.session_id, skip_locked=True)
+                if session is None:
+                    eligible = eligible.where(Job.id != job.id)
+                    continue
+            _fail_terminal(
+                db,
+                job,
+                _terminal_error("dependency_unavailable", "Job attempt budget exhausted"),
+                session,
+            )
             continue
 
         token = uuid.uuid4()
@@ -194,6 +224,7 @@ def fail_job(
     if retry_at is not None and retry_at.utcoffset() is None:
         raise ValueError("retry_at must include a timezone")
 
+    session = _lock_session(db, lease.session_id) if lease.job_type in TURN_JOB_TYPES else None
     job = _lock_lease(db, lease)
     if job is None or not _lease_is_live(db, job):
         return False
@@ -202,7 +233,6 @@ def fail_job(
         _release(job, "queued")
         job.available_at = retry_at
     else:
-        _release(job, "failed")
-        job.error = error.model_dump()
+        _fail_terminal(db, job, error.model_dump(), session)
     db.flush()
     return True

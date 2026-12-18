@@ -6,6 +6,7 @@ from app.api.routes.auth_v2 import router as auth_v2_router
 from app.api.routes.billing_v2 import router as billing_v2_router
 from app.api.routes.health import router as health_router
 from app.api.routes.interviews_v2 import router as interviews_v2_router
+from app.api.routes.jobs_v2 import router as jobs_v2_router
 from app.api.routes.sessions_v2 import router as sessions_v2_router
 from app.core.config import get_settings
 from app.core.errors import install_exception_handlers
@@ -38,6 +39,7 @@ def create_app() -> FastAPI:
     application.include_router(billing_v2_router)
     application.include_router(sessions_v2_router)
     application.include_router(interviews_v2_router)
+    application.include_router(jobs_v2_router)
     return application
 
 

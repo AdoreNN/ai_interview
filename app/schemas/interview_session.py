@@ -1,10 +1,14 @@
+import uuid
 from datetime import datetime
 from typing import Literal
-import uuid
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.interview_session import ExperienceLevel, SessionStatus
+from app.schemas.context import Portfolio, Resume
+from app.schemas.interview_v2 import JobPointer
+
+LegacySessionStatus = Literal["created", "in_progress", "completed", "cancelled"]
 
 
 class SessionCreate(BaseModel):
@@ -28,7 +32,7 @@ class SessionResponse(BaseModel):
     title: str
     target_position: str
     experience_level: ExperienceLevel
-    status: SessionStatus
+    status: LegacySessionStatus
     has_resume: bool = False
     interview_started: bool = False
     created_at: datetime
@@ -57,11 +61,11 @@ class V2SessionResponse(BaseModel):
     title: str
     created_at: datetime
     updated_at: datetime
-    resume: None = None
-    portfolio: None = None
-    resume_job: None = None
-    portfolio_job: None = None
-    resume_version_id: None = None
+    resume: Resume | None = None
+    portfolio: Portfolio | None = None
+    resume_job: JobPointer | None = None
+    portfolio_job: JobPointer | None = None
+    resume_version_id: uuid.UUID | None = None
 
 
 class V2SessionCreate(BaseModel):

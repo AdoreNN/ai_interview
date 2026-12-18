@@ -14,7 +14,6 @@ from app.core.errors import DeadlinePassed, Error
 from app.models.interview_mutation import InterviewMutation
 from app.models.interview_session import InterviewSession, SessionStatus
 from app.models.job import Job
-from app.models.session_revision import SessionRevision
 from app.schemas.interview_v2 import (
     Interview,
     InterviewTurn,
@@ -25,7 +24,9 @@ from app.schemas.interview_v2 import (
     UserTurn,
 )
 from app.services.attempts import release_attempt, reserve_attempt, spend_attempt
+from app.services.interview_state import current_interview, save_interview
 from app.services.jobs import enqueue_job
+from app.services.sessions import selected_context_jobs
 
 
 def mutate_interview[ResponseT: BaseModel](
@@ -72,36 +73,6 @@ def mutate_interview[ResponseT: BaseModel](
     return result
 
 
-def _current(db: Session, session: InterviewSession) -> Interview:
-    row = db.scalar(
-        select(SessionRevision)
-        .where(SessionRevision.session_id == session.id)
-        .order_by(SessionRevision.revision.desc())
-        .limit(1)
-    )
-    state = row.state if row else {}
-    return Interview.model_validate(
-        {
-            **state,
-            "session_id": session.id,
-            "revision": row.revision if row else 0,
-            "status": session.status.value,
-        }
-    )
-
-
-def _save(db: Session, session: InterviewSession, state: Interview) -> None:
-    session.status = SessionStatus(state.status)
-    db.add(
-        SessionRevision(
-            session_id=session.id,
-            revision=state.revision,
-            state=state.model_dump(mode="json", exclude={"session_id", "revision"}),
-        )
-    )
-    db.flush()
-
-
 def _now(db: Session) -> datetime:
     return db.execute(select(func.clock_timestamp(type_=DateTime(timezone=True)))).scalar_one()
 
@@ -109,23 +80,13 @@ def _now(db: Session) -> datetime:
 def _start_context(db: Session, session: InterviewSession) -> dict:
     stored = session.resume_context or {}
     context = {}
-    for kind, job_type in (("resume", "parse_resume"), ("portfolio", "analyze_portfolio")):
-        selected = stored.get(f"{kind}_job_id")
-        if selected is not None:
-            try:
-                job_id = uuid.UUID(selected)
-            except (TypeError, ValueError, AttributeError) as exc:
-                raise HTTPException(409, "Selected interview context is unavailable") from exc
-            job_status = db.scalar(
-                select(Job.status).where(
-                    Job.id == job_id,
-                    Job.session_id == session.id,
-                    Job.job_type == job_type,
-                )
-            )
-            if job_status in (None, "queued", "running"):
+    selected = selected_context_jobs(db, session)
+    for kind in ("resume", "portfolio"):
+        if kind in selected:
+            job = selected[kind]
+            if job is None or job.status in ("queued", "running"):
                 raise HTTPException(409, "Selected interview context is still being prepared")
-            if job_status == "failed":
+            if job.status == "failed":
                 continue
         if stored.get(kind) is not None:
             context[kind] = stored[kind]
@@ -143,7 +104,7 @@ def start_interview(db: Session, session: InterviewSession) -> JobResponse:
         raise HTTPException(409, "Interview already started or closed")
     context = _start_context(db, session)
     reserve_attempt(db, session.id)
-    previous = _current(db, session)
+    previous = current_interview(db, session)
     state = previous.model_copy(update={"revision": previous.revision + 1, "status": "in_progress"})
     job = enqueue_job(
         db,
@@ -158,7 +119,7 @@ def start_interview(db: Session, session: InterviewSession) -> JobResponse:
             "context": context,
         },
     )
-    _save(db, session, state.model_copy(update={"turn_job": JobPointer.model_validate(job)}))
+    save_interview(db, session, state.model_copy(update={"turn_job": JobPointer.model_validate(job)}))
     return JobResponse.model_validate(job)
 
 
@@ -184,12 +145,12 @@ def _record_turn(
         revision=updated.revision,
         payload={"input_kind": turn.response_kind, "turn": turn.model_dump(mode="json")},
     )
-    _save(db, session, updated.model_copy(update={"turn_job": JobPointer.model_validate(job)}))
+    save_interview(db, session, updated.model_copy(update={"turn_job": JobPointer.model_validate(job)}))
     return JobResponse.model_validate(job)
 
 
 def answer_interview(db: Session, session: InterviewSession, payload: UserTurn) -> JobResponse:
-    state = _current(db, session)
+    state = current_interview(db, session)
     if state.status != "in_progress":
         raise HTTPException(409, "Interview is not active")
     now = _now(db)
@@ -218,7 +179,7 @@ def answer_interview(db: Session, session: InterviewSession, payload: UserTurn) 
 def cancel_interview(db: Session, session: InterviewSession) -> Interview:
     if session.status not in (SessionStatus.CREATED, SessionStatus.IN_PROGRESS):
         raise HTTPException(409, "Interview is already closed")
-    previous = _current(db, session)
+    previous = current_interview(db, session)
     release_attempt(db, session.id)
     db.execute(
         update(Job)
@@ -245,7 +206,7 @@ def cancel_interview(db: Session, session: InterviewSession) -> Interview:
             "transcription_job": None,
         }
     )
-    _save(db, session, state)
+    save_interview(db, session, state)
     return state
 
 
@@ -268,7 +229,7 @@ def open_question(
     source_ids: list[uuid.UUID],
 ) -> Question:
     session = _lock_session(db, session_id)
-    previous = _current(db, session)
+    previous = current_interview(db, session)
     if previous.status != "in_progress" or previous.question is not None:
         raise HTTPException(409, "Cannot open a question in the current state")
     opened_at = _now(db)
@@ -285,10 +246,9 @@ def open_question(
         update={
             "revision": previous.revision + 1,
             "question": question,
-            "turn_job": None,
         }
     )
-    _save(db, session, state)
+    save_interview(db, session, state)
     enqueue_job(
         db,
         session_id=session_id,
@@ -303,7 +263,7 @@ def open_question(
 
 def timeout_question(db: Session, session_id: uuid.UUID, question_id: uuid.UUID) -> None:
     session = _lock_session(db, session_id)
-    state = _current(db, session)
+    state = current_interview(db, session)
     question = state.question
     if (
         state.status != "in_progress"

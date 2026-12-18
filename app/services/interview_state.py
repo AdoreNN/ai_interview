@@ -1,0 +1,109 @@
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models.interview_session import InterviewSession, SessionStatus
+from app.models.job import Job
+from app.models.session_revision import SessionRevision
+from app.schemas.interview_v2 import Interview, JobPointer
+from app.services.attempts import release_attempt
+
+TURN_JOB_TYPES = ("start_interview", "advance_interview")
+
+
+def current_interview(db: Session, session: InterviewSession) -> Interview:
+    row = db.scalar(
+        select(SessionRevision)
+        .where(SessionRevision.session_id == session.id)
+        .order_by(SessionRevision.revision.desc())
+        .limit(1)
+    )
+    state = row.state if row else {}
+    return Interview.model_validate(
+        {
+            **state,
+            "session_id": session.id,
+            "revision": row.revision if row else 0,
+            "status": state.get("status", session.status.value),
+        }
+    )
+
+
+def save_interview(db: Session, session: InterviewSession, state: Interview) -> None:
+    session.status = SessionStatus(state.status)
+    db.add(
+        SessionRevision(
+            session_id=session.id,
+            revision=state.revision,
+            state=state.model_dump(mode="json", exclude={"session_id", "revision"}),
+        )
+    )
+    db.flush()
+
+
+def fail_current_turn(db: Session, session: InterviewSession, job: Job) -> None:
+    if session.api_version != 2 or session.status != SessionStatus.IN_PROGRESS:
+        return
+    state = current_interview(db, session)
+    if (
+        job.revision != state.revision
+        or state.turn_job is None
+        or state.turn_job.job_id != job.id
+        or job.error["code"] == "conflict"
+    ):
+        return
+    release_attempt(
+        db,
+        session.id,
+        infrastructure_failure=job.error["code"] == "dependency_unavailable",
+    )
+    save_interview(
+        db,
+        session,
+        state.model_copy(
+            update={
+                "revision": state.revision + 1,
+                "status": "failed",
+                "question": None,
+                "turn_job": JobPointer.model_validate(job),
+                "transcription_job": None,
+            }
+        ),
+    )
+
+
+def read_interview(db: Session, session: InterviewSession) -> Interview:
+    state = current_interview(db, session)
+    turn_id = state.turn_job.job_id if state.turn_job else None
+    transcript_id = state.transcription_job.job_id if state.transcription_job else None
+    job_ids = [jid for jid in (turn_id, transcript_id, state.report_job_id) if jid is not None]
+    jobs = (
+        {
+            job.id: job
+            for job in db.scalars(
+                select(Job).where(Job.session_id == session.id, Job.id.in_(job_ids))
+            )
+        }
+        if job_ids
+        else {}
+    )
+    turn = jobs.get(turn_id)
+    transcript = jobs.get(transcript_id)
+    report = jobs.get(state.report_job_id)
+    return state.model_copy(
+        update={
+            "turn_job": JobPointer.model_validate(turn)
+            if turn and turn.job_type in TURN_JOB_TYPES
+            else None,
+            "transcription_job": state.transcription_job.model_copy(
+                update={"status": transcript.status}
+            )
+            if transcript and transcript.job_type == "transcribe"
+            else None,
+            "report_job_id": report.id if report and report.job_type == "finalize_report" else None,
+            "report_status": {"succeeded": "ready", "failed": "failed"}.get(
+                report.status, "pending"
+            )
+            if report and report.job_type == "finalize_report"
+            else "not_requested",
+        }
+    )

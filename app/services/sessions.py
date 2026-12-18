@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.interview_session import InterviewSession
+from app.models.job import Job
 from app.models.session_creation import SessionCreation
 from app.models.session_revision import SessionRevision
 from app.models.user import User
@@ -16,6 +17,7 @@ from app.schemas.interview_session import (
     V2SessionResponse,
     V2SessionsResponse,
 )
+from app.schemas.interview_v2 import JobPointer
 
 
 def create_interview_session(
@@ -43,7 +45,11 @@ def list_interview_sessions(db: Session, current_user: User) -> list[InterviewSe
 
 
 def get_interview_session(
-    db: Session, current_user: User, session_id: uuid.UUID, *, api_version: int = 1,
+    db: Session,
+    current_user: User,
+    session_id: uuid.UUID,
+    *,
+    api_version: int = 1,
     lock: bool = False,
 ) -> InterviewSession:
     statement = _owned_sessions(current_user, api_version).where(InterviewSession.id == session_id)
@@ -53,6 +59,41 @@ def get_interview_session(
     if interview is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
     return interview
+
+
+def selected_context_jobs(db: Session, session: InterviewSession) -> dict[str, Job | None]:
+    context = session.resume_context or {}
+    jobs = {}
+    for kind, job_type in (("resume", "parse_resume"), ("portfolio", "analyze_portfolio")):
+        selected = context.get(f"{kind}_job_id")
+        if selected is None:
+            continue
+        try:
+            job_id = uuid.UUID(selected)
+        except (TypeError, ValueError, AttributeError):
+            jobs[kind] = None
+            continue
+        jobs[kind] = db.scalar(
+            select(Job).where(
+                Job.id == job_id, Job.session_id == session.id, Job.job_type == job_type
+            )
+        )
+    return jobs
+
+
+def read_session(db: Session, session: InterviewSession) -> V2SessionResponse:
+    data = V2SessionResponse.model_validate(session).model_dump()
+    context = session.resume_context or {}
+    selected = selected_context_jobs(db, session)
+    for kind in ("resume", "portfolio"):
+        job = selected.get(kind)
+        if job is not None:
+            data[f"{kind}_job"] = JobPointer.model_validate(job)
+        if kind not in selected or (job is not None and job.status == "succeeded"):
+            data[kind] = context.get(kind)
+    if data["resume"] is not None:
+        data["resume_version_id"] = context.get("resume_version_id")
+    return V2SessionResponse.model_validate(data)
 
 
 def create_v2_session(

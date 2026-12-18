@@ -4,8 +4,16 @@ import enum
 import uuid
 from typing import TYPE_CHECKING
 
-from sqlalchemy import JSON, Enum as SqlEnum
-from sqlalchemy import CheckConstraint, ForeignKey, Index, SmallInteger, String, Uuid
+from sqlalchemy import (
+    JSON,
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    SmallInteger,
+    String,
+    Uuid,
+)
+from sqlalchemy import Enum as SqlEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -27,6 +35,7 @@ class SessionStatus(str, enum.Enum):
     IN_PROGRESS = "in_progress"
     COMPLETED = "completed"
     CANCELLED = "cancelled"
+    FAILED = "failed"
 
 
 def enum_values(enum_type: type[enum.Enum]) -> list[str]:
@@ -38,6 +47,7 @@ class InterviewSession(TimestampMixin, Base):
     __table_args__ = (
         Index("ix_sessions_user_id", "user_id"),
         Index("ix_sessions_owner_version_created", "user_id", "api_version", "created_at", "id"),
+        CheckConstraint("status <> 'failed' OR api_version = 2", name="failed_v2_only"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)

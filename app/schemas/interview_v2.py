@@ -7,6 +7,15 @@ from app.core.errors import Error
 
 Stage = Literal["hr", "tech", "manager"]
 JobStatus = Literal["queued", "running", "succeeded", "failed"]
+JobType = Literal[
+    "parse_resume",
+    "analyze_portfolio",
+    "transcribe",
+    "start_interview",
+    "advance_interview",
+    "finalize_report",
+    "make_practice_plan",
+]
 
 
 class UserTurn(BaseModel):
@@ -57,15 +66,7 @@ class JobResource(BaseModel):
 
 
 class JobResponse(JobPointer):
-    job_type: Literal[
-        "parse_resume",
-        "analyze_portfolio",
-        "transcribe",
-        "start_interview",
-        "advance_interview",
-        "finalize_report",
-        "make_practice_plan",
-    ]
+    job_type: JobType
     session_id: uuid.UUID
     result: JobResource | None
     error: Error | None

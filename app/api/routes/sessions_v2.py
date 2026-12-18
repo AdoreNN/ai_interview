@@ -14,6 +14,7 @@ from app.services.sessions import (
     create_v2_session,
     get_interview_session,
     list_v2_sessions,
+    read_session,
 )
 
 router = APIRouter(prefix="/api/v2/sessions", tags=["sessions"])
@@ -46,4 +47,4 @@ def list_sessions(
 @router.get("/{session_id}", operation_id="getSession", responses=error_responses(401, 404))
 def get_session(session_id: uuid.UUID, db: DbSession, user: V2User) -> V2SessionResponse:
     session = get_interview_session(db, user, session_id, api_version=2)
-    return V2SessionResponse.model_validate(session)
+    return read_session(db, session)

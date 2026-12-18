@@ -7,6 +7,7 @@ from app.api.dependencies import DbSession, V2User
 from app.core.errors import error_responses
 from app.models.interview_session import InterviewSession
 from app.schemas.interview_v2 import Interview, JobResponse, UserTurn
+from app.services.interview_state import read_interview
 from app.services.interviews_v2 import (
     answer_interview,
     cancel_interview,
@@ -38,6 +39,12 @@ async def require_empty_body(request: Request) -> None:
 
 
 EmptyBody = Annotated[None, Depends(require_empty_body)]
+
+
+@router.get("", operation_id="getInterview", responses=error_responses(401, 404))
+def get_interview(session_id: uuid.UUID, db: DbSession, user: V2User) -> Interview:
+    session = get_interview_session(db, user, session_id, api_version=2)
+    return read_interview(db, session)
 
 
 @router.post(
