@@ -2,6 +2,20 @@ import os
 import sys
 
 from sqlalchemy import create_engine, inspect
+from sqlalchemy.engine import Inspector
+
+
+def check_keys(inspector: Inspector) -> None:
+    for table, columns in (
+        ("session_revisions", ["session_id", "revision"]),
+        ("session_creations", ["user_id", "idempotency_key"]),
+    ):
+        if inspector.get_pk_constraint(table)["constrained_columns"] != columns:
+            raise SystemExit(f"{table} primary key is invalid")
+    if ["session_id", "job_type", "dedupe_key"] not in [
+        item["column_names"] for item in inspector.get_unique_constraints("jobs")
+    ]:
+        raise SystemExit("jobs deduplication constraint is missing")
 
 
 def main() -> None:
@@ -11,7 +25,7 @@ def main() -> None:
     engine = create_engine(os.environ["DATABASE_URL"])
     inspector = inspect(engine)
     tables = set(inspector.get_table_names())
-    domain_tables = {"users", "sessions", "refresh_sessions", "session_revisions", "session_creations"}
+    domain_tables = {"users", "sessions", "refresh_sessions", "session_revisions", "session_creations", "jobs"}
 
     if sys.argv[1] == "present":
         if not domain_tables.issubset(tables):
@@ -21,12 +35,7 @@ def main() -> None:
         indexes = {item["name"] for item in inspector.get_indexes("sessions")}
         if "ix_sessions_user_id" not in indexes:
             raise SystemExit("sessions.user_id index is missing")
-        for table, columns in (
-            ("session_revisions", ["session_id", "revision"]),
-            ("session_creations", ["user_id", "idempotency_key"]),
-        ):
-            if inspector.get_pk_constraint(table)["constrained_columns"] != columns:
-                raise SystemExit(f"{table} primary key is invalid")
+        check_keys(inspector)
         columns = {item["name"] for item in inspector.get_columns("sessions")}
         required_columns = {"resume_context", "interview_state", "api_version", "mode", "answer_limit_seconds"}
         if not required_columns.issubset(columns):

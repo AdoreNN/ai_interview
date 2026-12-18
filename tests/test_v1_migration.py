@@ -4,12 +4,14 @@ import uuid
 
 import pytest
 import sqlalchemy as sa
-from alembic import command
 from alembic.config import Config
 
+from alembic import command
 from app.db.base import Base
-from app.db.session import engine
+from app.db.session import SessionLocal, engine
 from app.models.interview_session import InterviewSession
+from app.models.job import Job
+from app.services.jobs import enqueue_job
 from tests.test_sessions import VALID_SESSION, auth, register
 from tests.test_sessions_v2 import create
 
@@ -150,6 +152,21 @@ def test_v2_sessions_are_inaccessible_to_v1_and_block_downgrade(client, reset_da
     sid = uuid.UUID(added.json()["session_id"])
     view = client.get(f"/api/v2/sessions/{sid}", headers=v2_headers)
     assert view.status_code == 200 and view.json() == added.json()
+    with SessionLocal.begin() as db:
+        job_id = enqueue_job(
+            db,
+            session_id=sid,
+            job_type="start_interview",
+            dedupe_key="migrated-start",
+            payload={},
+            revision=0,
+        ).id
+    with pytest.raises(RuntimeError, match="jobs exist"):
+        command.downgrade(config, "20261218_0005")
+    with SessionLocal.begin() as db:
+        job = db.get_one(Job, job_id)
+        assert job.status == "queued" and job.session_id == sid
+        db.delete(job)
 
     created = client.post("/api/v1/sessions", headers=headers, json=VALID_SESSION)
     assert created.status_code == 201
