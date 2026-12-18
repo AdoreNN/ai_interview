@@ -30,6 +30,14 @@ GIGACHAT_CREDENTIALS=<новый credential>
 
 Не используйте credential, ранее попавший в ветку `pdf_parser_agent`: его необходимо отозвать. Настоящий `.env` не должен попадать в Git.
 
+Для отдельной проверки GigaChat используется синтетический ход из контрактных фикстур. Если корневой
+сертификат Минцифры отсутствует в доверенных сертификатах SDK, задайте `GIGACHAT_CA_BUNDLE_FILE`
+с путём к PEM-файлу. [Документация по сертификатам GigaChat](https://developers.sber.ru/docs/ru/gigachat/certificates)
+
+```bash
+LLM_MODE=gigachat GIGACHAT_VERIFY_SSL=true uv run --locked python -m scripts.check_llm
+```
+
 Остановка без удаления данных:
 
 ```bash
@@ -76,6 +84,10 @@ Cookie имеет `HttpOnly`, `SameSite=Strict` и в production `Secure`. Ср�
 `StageTurnRequest` для `hr`, `tech` или `manager`.
 Для вызова нужен сервисный JWT с `aud=interviewers`. Ход с ответом возвращает оценку, а
 начало этапа и таймаут возвращают `evaluation: null`. [Контракт v2](contracts/v2/README.md)
+
+Контекст вызова GigaChat ограничен 24 000 символов JSON. Приоритет получают текущий вопрос, ответ
+и источники текущего вопроса. Таймаут SDK составляет 20 секунд на сетевой запрос. Исчерпание
+квоты возвращает `429`, а таймаут или невалидный результат после повторных попыток возвращает `503`.
 
 ## Сессии v2 (G-004)
 

@@ -1,6 +1,6 @@
 from fastapi import Depends, FastAPI, HTTPException
 from gigachat.exceptions import GigaChatException, RateLimitError
-from httpx import HTTPError
+from httpx import HTTPError, TimeoutException
 
 from app.agents.nodes.base import LLMOutputError
 from app.agents.schemas.turn import StageTurnRequest, StageTurnResponse
@@ -31,5 +31,7 @@ def turn(stage: Stage, request: StageTurnRequest) -> StageTurnResponse:
         return run_stage_turn(stage, request)
     except RateLimitError as exc:
         raise HTTPException(429, "Interviewer rate limit reached") from exc
+    except (TimeoutException, TimeoutError) as exc:
+        raise HTTPException(503, "Interviewer timed out") from exc
     except (GigaChatException, HTTPError, LLMOutputError) as exc:
         raise HTTPException(503, "Interviewer temporarily unavailable") from exc

@@ -11,8 +11,11 @@ from httpx import ReadTimeout
 from langchain_gigachat.chat_models import GigaChat as ChatGigaChat
 
 from app.agents.api import app
+from app.agents.llm import get_llm
+from app.agents.stage_context import MAX_CONTEXT_CHARS
 from app.core.config import get_llm_settings
 from grillo_service_auth import service_headers
+from scripts import check_llm
 
 CASES = [
     case
@@ -178,6 +181,50 @@ def test_invalid_model_reply_can_recover(interviewer, model_replies):
     assert len(model.calls[1]) > len(model.calls[0])
 
 
+def test_model_cannot_finish_stage_with_a_next_question(interviewer, model_replies):
+    reply = {**TURNS["turn-closed"], "next_question": TURNS["first-topic"]["next_question"]}
+    model = model_replies([reply] * 3)
+    response = post_turn(interviewer, TURNS["turn-after-timeout"])
+    assert response.status_code == 503
+    assert response.json()["code"] == "dependency_unavailable"
+    assert len(model.calls) == 3
+
+
+def test_model_sees_bounded_context_and_cannot_cite_omitted_evidence(interviewer, model_replies):
+    request = TURNS["turn-after-answer"]
+    question = request["current_question"]
+    source = request["evidence"][0]
+    additional = [{**source, "evidence_id": str(uuid4()), "excerpt": "x" * 2_000} for _ in range(8)]
+    expected = TURNS["turn-follow-up"]
+    hidden_source = {**expected["next_question"], "source_ids": [additional[-1]["evidence_id"]]}
+    model = model_replies([{**expected, "next_question": hidden_source}, expected])
+    history = [
+        {
+            "question": {**question, "topic": f"topic {index}", "question_id": str(uuid4())},
+            "response_kind": "answer", "answer_message_id": str(uuid4()),
+            "answer": "old answer " * 900, "score": None, "reason": None, "reaction": None,
+        }
+        for index in range(12)
+    ]
+    answer = "а" * 10_000
+    response = post_turn(interviewer, {
+        **request, "answer": answer, "current_question": {**question, "prompt": "w" * 10_000},
+        "history": history, "evidence": [*additional, source],
+        "focus_topics": ["x" * 2_000] * 20,
+    })
+    assert response.status_code == 200 and response.json() == expected
+    assert len(model.calls) == 2
+    raw_context = model.calls[0][-1].content
+    context = json.loads(raw_context)
+    assert len(raw_context) <= MAX_CONTEXT_CHARS
+    assert context["answer"] == answer
+    assert context["current_question"]["topic"] == question["topic"]
+    assert [turn["topic"] for turn in context["history"]] == [f"topic {i}" for i in range(8, 12)]
+    assert context["evidence"][0]["evidence_id"] == source["evidence_id"]
+    assert hidden_source["source_ids"][0] not in raw_context
+    assert source["source_url"] not in raw_context
+
+
 def test_gigachat_parses_nested_turn(interviewer, monkeypatch):
     monkeypatch.setattr(get_llm_settings(), "llm_mode", "gigachat")
     monkeypatch.setattr("app.agents.nodes.base.get_llm", ChatGigaChat)
@@ -206,8 +253,29 @@ def test_gigachat_parses_nested_turn(interviewer, monkeypatch):
      (ReadTimeout("private"), 503, "dependency_unavailable")],
 )
 def test_provider_errors_are_sanitized(interviewer, model_replies, error, status, code):
-    model_replies([error])
+    model = model_replies([error])
     response = post_turn(interviewer, TURNS["turn-start"])
     assert response.status_code == status
     assert response.json()["code"] == code
     assert "private" not in response.text
+    assert len(model.calls) == 1
+
+
+def test_gigachat_client_has_bounded_timeout_and_explicit_tls_settings(monkeypatch):
+    settings = get_llm_settings()
+    monkeypatch.setattr(settings, "llm_mode", "gigachat")
+    monkeypatch.setattr(settings, "gigachat_verify_ssl", True)
+    monkeypatch.setattr(settings, "gigachat_ca_bundle_file", "/test/ca.pem")
+    client = get_llm.__wrapped__()
+    assert isinstance(client, ChatGigaChat)
+    assert client.timeout == 20.0 and client.max_retries == 0
+    assert client.verify_ssl_certs is True and client.ca_bundle_file == "/test/ca.pem"
+
+
+@pytest.mark.parametrize("mode, verify_ssl", [("stub", True), ("gigachat", False)])
+def test_live_smoke_rejects_stub_or_unverified_tls(monkeypatch, mode, verify_ssl):
+    settings = get_llm_settings()
+    monkeypatch.setattr(settings, "llm_mode", mode)
+    monkeypatch.setattr(settings, "gigachat_verify_ssl", verify_ssl)
+    with pytest.raises(SystemExit, match="GIGACHAT_VERIFY_SSL=true"):
+        check_llm.main()

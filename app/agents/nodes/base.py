@@ -56,7 +56,7 @@ def _invoke_structured(
     for attempt in range(MAX_RETRIES + 1):
         try:
             result = llm.invoke(attempt_messages)
-            if result is not None and is_valid(result):
+            if isinstance(result, schema) and is_valid(result):
                 return result
             logger.warning("Rejected LLM output (attempt %s)", attempt + 1)
         except (ValidationError, OutputParserException) as e:

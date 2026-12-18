@@ -25,6 +25,7 @@ class LLMSettings(BaseSettings):
     gigachat_verify_ssl: bool = Field(
         default=False, validation_alias="GIGACHAT_VERIFY_SSL"
     )
+    gigachat_ca_bundle_file: str | None = Field(default=None, validation_alias="GIGACHAT_CA_BUNDLE_FILE")
     llm_mode: Literal["gigachat", "stub"] = Field(
         default="gigachat", validation_alias="LLM_MODE"
     )

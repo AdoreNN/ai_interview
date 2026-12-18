@@ -64,7 +64,10 @@ def get_llm(temperature: float = 0.5) -> GigaChat | StubLLM:
         credentials=settings.gigachat_credentials.get_secret_value(),
         scope=settings.gigachat_scope,
         verify_ssl_certs=settings.gigachat_verify_ssl,
+        ca_bundle_file=settings.gigachat_ca_bundle_file or None,
         model=settings.gigachat_model,
         temperature=temperature,
         max_tokens=1024,
+        timeout=20.0,
+        max_retries=0,
     )
