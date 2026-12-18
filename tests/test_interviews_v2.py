@@ -16,7 +16,7 @@ from app.models.session_revision import SessionRevision
 from app.schemas.interview_v2 import Interview
 from app.services.interviews_v2 import open_question
 from app.services.jobs import claim_job, enqueue_job
-from app.worker import process_one
+from app.worker import expire_question, process_one
 from tests.test_auth_v2 import FIXTURES, check_error
 from tests.test_sessions_v2 import PAYLOAD, create, sign_up
 
@@ -203,13 +203,13 @@ def test_expired_answer_is_rejected_and_worker_records_timeout(
     _, answer = open_started_question(client, owner, session_id, monkeypatch, expired=True)
     for worker_ran in (False, True):
         if worker_ran:
-            assert process_one()
+            assert process_one({"timeout_question": expire_question})
         check_error(
             post(client, owner, session_id, "turns", TURN_KEY, json=answer),
             409,
             FIXTURES["deadline-conflict"]["code"],
         )
-    assert not process_one()
+    assert not process_one({"timeout_question": expire_question})
     state = current(session_id)
     assert len(state.turns) == 1 and state.turns[0].response_kind == "timeout"
     assert state.turns[0].answer is None and state.turns[0].score is None

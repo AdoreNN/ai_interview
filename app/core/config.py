@@ -49,6 +49,7 @@ class Settings(LLMSettings):
     )
     analyst_url: str = Field(default="http://analyst:8000", validation_alias="ANALYST_URL")
     analyst_timeout: float = Field(default=90.0, gt=0, validation_alias="ANALYST_TIMEOUT")
+    interviewers_url: str = Field(default="http://interviewers:8000", validation_alias="INTERVIEWERS_URL")
     max_resume_bytes: int = Field(
         default=5_000_000, ge=1, le=20_000_000, validation_alias="MAX_RESUME_BYTES"
     )

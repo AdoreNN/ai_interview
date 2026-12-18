@@ -227,6 +227,7 @@ def open_question(
     topic: str,
     prompt: str,
     source_ids: list[uuid.UUID],
+    interview: Interview | None = None,
 ) -> Question:
     session = _lock_session(db, session_id)
     previous = current_interview(db, session)
@@ -242,7 +243,7 @@ def open_question(
         opened_at=opened_at,
         deadline_at=opened_at + timedelta(seconds=session.answer_limit_seconds),
     )
-    state = previous.model_copy(
+    state = (interview or previous).model_copy(
         update={
             "revision": previous.revision + 1,
             "question": question,
@@ -259,6 +260,44 @@ def open_question(
         payload={"question_id": str(question.question_id)},
     )
     return question
+
+
+def finish_interview(db: Session, interview: Interview, snapshot: dict) -> None:
+    session = _lock_session(db, interview.session_id)
+    release_attempt(db, session.id)
+    revision = interview.revision + 1
+    messages = []
+    evaluations = []
+    for turn in interview.turns:
+        messages.append({"role": "assistant", "content": turn.question.prompt})
+        if turn.answer is not None:
+            messages.append({"role": "user", "content": turn.answer})
+        if turn.score is not None:
+            evaluations.append({
+                "skill": f"{turn.question.stage}.{turn.question.topic}",
+                "score": turn.score,
+                "reason": turn.reason or "",
+            })
+    report = enqueue_job(
+        db,
+        session_id=session.id,
+        job_type="finalize_report",
+        dedupe_key=str(revision),
+        revision=revision,
+        payload={"interview": {
+            "session_id": str(session.id),
+            "revision": revision,
+            "finished": True,
+            "target_position": snapshot["target_position"],
+            "experience_level": snapshot["level"],
+            "turns": [turn.model_dump(mode="json") for turn in interview.turns],
+            "messages": messages,
+            "evaluation_log": evaluations,
+        }},
+    )
+    save_interview(db, session, interview.model_copy(update={
+        "revision": revision, "report_job_id": report.id, "report_status": "pending",
+    }))
 
 
 def timeout_question(db: Session, session_id: uuid.UUID, question_id: uuid.UUID) -> None:

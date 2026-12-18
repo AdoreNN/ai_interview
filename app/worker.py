@@ -12,13 +12,20 @@ from sqlalchemy import DateTime, func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.agents.worker_graph import (
+    INTERVIEWER_TIMEOUT_SECONDS,
+    prepare_turn,
+    worker_graph,
+)
 from app.core.config import get_settings
 from app.core.errors import Error
 from app.db.session import SessionLocal
 from app.models.interview_session import InterviewSession, SessionStatus
 from app.models.job import Job
+from app.schemas.interview_v2 import InterviewTurn
 from app.services.analyst import request_feedback
-from app.services.interviews_v2 import timeout_question
+from app.services.interview_state import current_interview
+from app.services.interviews_v2 import finish_interview, open_question, timeout_question
 from app.services.jobs import JobLease, claim_job, complete_job, fail_job
 from grillo_service_auth import service_secret
 
@@ -70,6 +77,60 @@ def finalize_report(lease: JobLease) -> JobOutput:
     )
 
 
+def interview_result(session_id: uuid.UUID) -> dict[str, str]:
+    return {
+        "resource_type": "interview",
+        "resource_id": str(session_id),
+        "href": f"/api/v2/sessions/{session_id}/interview",
+    }
+
+
+def interview_turn(lease: JobLease) -> JobOutput:
+    result = interview_result(lease.session_id)
+    with SessionLocal() as db:
+        session = db.get_one(InterviewSession, lease.session_id)
+        interview = current_interview(db, session)
+        if (
+            session.api_version != 2 or interview.status != "in_progress" or interview.question is not None
+            or interview.revision != lease.revision or interview.turn_job is None
+            or interview.turn_job.job_id != lease.job_id
+        ):
+            return JobOutput(result, lambda db: None, is_current=lambda db, job: False)
+        snapshot = lease.payload if lease.job_type == "start_interview" else db.scalar(
+            select(Job.payload).where(
+                Job.session_id == lease.session_id, Job.job_type == "start_interview", Job.dedupe_key == "start"
+            )
+        )
+
+    if snapshot is None:
+        raise InvalidJobInput("Interview context snapshot is missing")
+    try:
+        pending = None
+        if lease.job_type == "advance_interview":
+            pending = InterviewTurn.model_validate(lease.payload["turn"])
+            if pending != interview.turns[-1] or pending.response_kind != lease.payload["input_kind"]:
+                raise ValueError("The accepted turn is missing")
+        seed = prepare_turn(interview, lease.job_id, snapshot, pending)
+    except (IndexError, KeyError, TypeError, ValueError) as exc:
+        raise InvalidJobInput("Invalid interview snapshot") from exc
+
+    turn = worker_graph.invoke(seed)
+
+    def publish(db: Session) -> None:
+        updated = turn["interview"]
+        proposal = turn["next_question"]
+        if proposal is None:
+            finish_interview(db, updated, snapshot)
+            return
+        open_question(
+            db, lease.session_id, stage=updated.stages[turn["stage_index"]].stage,
+            topic=proposal.topic, prompt=proposal.prompt, source_ids=proposal.source_ids,
+            interview=updated,
+        )
+
+    return JobOutput(result, publish)
+
+
 def expire_question(lease: JobLease) -> JobOutput:
     try:
         question_id = uuid.UUID(lease.payload["question_id"])
@@ -79,16 +140,17 @@ def expire_question(lease: JobLease) -> JobOutput:
         raise InvalidJobInput("A question revision is required")
 
     return JobOutput(
-        result={
-            "resource_type": "interview",
-            "resource_id": str(lease.session_id),
-            "href": f"/api/v2/sessions/{lease.session_id}/interview",
-        },
+        result=interview_result(lease.session_id),
         publish=lambda db: timeout_question(db, lease.session_id, question_id),
     )
 
 
-HANDLERS = {"finalize_report": finalize_report, "timeout_question": expire_question}
+HANDLERS = {
+    "start_interview": interview_turn,
+    "advance_interview": interview_turn,
+    "timeout_question": expire_question,
+    "finalize_report": finalize_report,
+}
 
 
 def _failure(exc: Exception) -> tuple[Error, bool]:
@@ -122,7 +184,7 @@ def _record_failure(lease: JobLease, exc: Exception) -> None:
 
 
 def process_one(handlers: Mapping[str, Callable[[JobLease], JobOutput]] = HANDLERS) -> bool:
-    lease_for = timedelta(seconds=max(120, get_settings().analyst_timeout + 30))
+    lease_for = timedelta(seconds=max(2 * INTERVIEWER_TIMEOUT_SECONDS, get_settings().analyst_timeout) + 30)
     with SessionLocal.begin() as db:
         lease = claim_job(db, lease_for, job_types=handlers.keys())
     if lease is None:

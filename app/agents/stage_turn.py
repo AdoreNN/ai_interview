@@ -1,18 +1,17 @@
-from uuid import UUID
-
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.agents.nodes.base import (
-    DEFAULT_MAX_FOLLOWUPS,
     LLMOutputError,
     _invoke_structured,
 )
 from app.agents.schemas.turn import (
+    MAX_FOLLOWUPS,
     Decision,
     QuestionProposal,
     StageTurnRequest,
     StageTurnResponse,
     TurnEvaluation,
+    matches_stage_request,
 )
 from app.agents.stage_context import stage_context
 from app.core.config import get_llm_settings
@@ -90,22 +89,6 @@ def _stub_turn(
     )
 
 
-def _matches_request(
-    turn: StageTurnResponse, request: StageTurnRequest, allowed: list[Decision], seen_topics: set[str],
-    sources: set[UUID],
-) -> bool:
-    if turn.decision not in allowed or (turn.evaluation is not None) != (request.input_kind == "answer"):
-        return False
-    proposal = turn.next_question
-    if proposal is None:
-        return True
-    if not sources.issuperset(proposal.source_ids):
-        return False
-    if turn.decision == "follow_up":
-        return request.current_question is not None and proposal.topic == request.current_question.topic
-    return proposal.topic.strip().casefold() not in seen_topics
-
-
 def run_stage_turn(stage: Stage, request: StageTurnRequest) -> StageTurnResponse:
     current = request.current_question
     past_questions = {
@@ -119,9 +102,9 @@ def run_stage_turn(stage: Stage, request: StageTurnRequest) -> StageTurnResponse
         seen_topics.add(current_topic)
     used_followups = sum(topic == current_topic for topic in past_questions.values())
     answered = request.input_kind == "answer"
-    followups = min(request.followups_remaining, DEFAULT_MAX_FOLLOWUPS - used_followups)
+    followups = min(request.followups_remaining, MAX_FOLLOWUPS - used_followups)
     must_continue = request.topics_remaining > 0 and (
-        request.input_kind == "start_stage" or (answered and used_followups >= DEFAULT_MAX_FOLLOWUPS)
+        request.input_kind == "start_stage" or (answered and used_followups >= MAX_FOLLOWUPS)
     )
     allowed: list[Decision] = []
     if request.topics_remaining:
@@ -134,7 +117,7 @@ def run_stage_turn(stage: Stage, request: StageTurnRequest) -> StageTurnResponse
     if get_llm_settings().llm_mode == "stub":
         turn = _stub_turn(stage, request, allowed, seen_topics, used_followups)
         sources = {source.evidence_id for source in request.evidence}
-        if not _matches_request(turn, request, allowed, seen_topics, sources):
+        if not matches_stage_request(turn, request, allowed, seen_topics, sources):
             raise LLMOutputError("No unused stub question for this stage")
         return turn
 
@@ -144,7 +127,7 @@ def run_stage_turn(stage: Stage, request: StageTurnRequest) -> StageTurnResponse
         "Задавай один конкретный вопрос на русском по позиции, уровню и цели этапа. "
         "Для new_topic выбери тему, которую на этом этапе ещё не обсуждали. "
         "Для follow_up оставь точное название текущей темы и уточни ответ кандидата. "
-        "Для finish_stage верни next_question = null. "
+        "Пока topics_remaining больше нуля, продолжай этап. Для finish_stage верни next_question = null. "
         "Для start_stage и timeout всегда evaluation = null. Для answer оцени только последний ответ. "
         "В evaluation укажи score от 0 до 10 и конкретную reason. Оценивай содержание: "
         "0–3 за ошибки или уклонение, 4–6 за общие ответы, 7–8 за конкретику, 9–10 за глубину и компромиссы. "
@@ -158,6 +141,6 @@ def run_stage_turn(stage: Stage, request: StageTurnRequest) -> StageTurnResponse
     return _invoke_structured(
         StageTurnResponse,
         [SystemMessage(content=prompt), HumanMessage(content=context)],
-        is_valid=lambda turn: _matches_request(turn, request, allowed, seen_topics, sources),
+        is_valid=lambda turn: matches_stage_request(turn, request, allowed, seen_topics, sources),
         retry_hint="Исправь структуру и проверь решение, оценку, тему и source_ids по правилам этапа.",
     )

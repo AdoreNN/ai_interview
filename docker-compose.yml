@@ -90,8 +90,11 @@ services:
       SERVICE_JWT_SECRET: *service_jwt_secret
       ANALYST_URL: http://analyst:8000
       ANALYST_TIMEOUT: ${ANALYST_TIMEOUT:-90}
+      INTERVIEWERS_URL: http://interviewers:8000
     depends_on:
       backend:
+        condition: service_healthy
+      interviewers:
         condition: service_healthy
     restart: unless-stopped
     networks:
