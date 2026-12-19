@@ -1,4 +1,6 @@
-import type { Error as ApiProblem, Interview, Job, Session, SessionCreate, Sessions, Token, UserTurn } from "./api-v2.generated";
+import type {
+  ChatAsk, ChatReply, Error as ApiProblem, History, Interview, Job, Report, Session, SessionCreate, Sessions, Token, UserTurn,
+} from "./api-v2.generated";
 
 const API_ROOT = (import.meta.env?.VITE_API_BASE_URL ?? "/api/v2").replace(/\/$/, "");
 const SESSION_MARKER = "grillo_signed_in";
@@ -120,4 +122,7 @@ export const api = {
   answerInterview: (id: string, payload: UserTurn, key: string) =>
     mutate<Job>(`/sessions/${id}/interview/turns`, key, payload),
   cancelInterview: (id: string, key: string) => mutate<Interview>(`/sessions/${id}/interview/cancel`, key),
+  getReport: (id: string) => authorized<Report | Job>(`/sessions/${id}/report`),
+  getAnalystHistory: (id: string) => authorized<History>(`/sessions/${id}/report/chat`),
+  askAnalyst: (id: string, payload: ChatAsk, key: string) => mutate<ChatReply>(`/sessions/${id}/report/chat`, key, payload),
 };

@@ -1,6 +1,6 @@
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api";
-import type { Interview, Job, Session, SessionCreate, Token } from "./api-v2.generated";
+import type { AxisResult, History, Interview, Job, Quote, Report, Session, SessionCreate, Token } from "./api-v2.generated";
 import { Icon } from "./Icons";
 import type {
   ChatMessage,
@@ -140,7 +140,7 @@ function interviewView(state: Interview): InterviewResponse {
   const evaluationLog: InterviewResponse["evaluation_log"] = [];
   for (const turn of state.turns) {
     messages.push({ role: "assistant", content: turn.question.prompt });
-    if (turn.answer !== null) messages.push({ role: "user", content: turn.answer });
+    if (turn.answer !== null) messages.push({ role: "user", content: turn.answer, answerId: turn.answer_message_id });
     if (turn.response_kind === "timeout") messages.push({ role: "assistant", content: "Время ответа истекло." });
     if (turn.reaction) messages.push({ role: "assistant", content: turn.reaction });
     if (turn.score !== null) {
@@ -148,10 +148,6 @@ function interviewView(state: Interview): InterviewResponse {
     }
   }
   if (state.question) messages.push({ role: "assistant", content: state.question.prompt });
-  const skillScores = new Map<string, number[]>();
-  for (const { skill, score } of evaluationLog) {
-    skillScores.set(skill, [...(skillScores.get(skill) ?? []), score]);
-  }
   return {
     status: state.status,
     current_question: state.question?.prompt ?? null,
@@ -166,11 +162,7 @@ function interviewView(state: Interview): InterviewResponse {
       percent: state.progress_percent,
       stages: state.stages.map((stage) => ({ ...stage, agent: stage.stage })),
     },
-    final_feedback: state.status === "completed" && evaluationLog.length ? {
-      skill_averages: Object.fromEntries([...skillScores].map(([skill, scores]) => [
-        skill, scores.reduce((sum, score) => sum + score, 0) / scores.length,
-      ])),
-    } : null,
+    final_feedback: null,
   };
 }
 
@@ -1234,7 +1226,7 @@ function InterviewView({
 
           {interview.messages.map((message, index) => (
             <Message
-              key={`${index}-${message.content.slice(0, 12)}`}
+              key={message.answerId ?? `${index}-${message.content.slice(0, 12)}`}
               message={message}
               isLatest={Boolean(interview.current_question) && index === interview.messages.length - 1}
             />
@@ -1247,8 +1239,12 @@ function InterviewView({
             </div>
           )}
 
-          {interview.status === "completed" && interview.final_feedback && (
+          {completed && demoMode && interview.final_feedback && (
             <FeedbackCard interview={interview} />
+          )}
+          {completed && !demoMode && (
+            <ReportCard key={`${interview.report_status}:${interview.report_job_id}`} sessionId={session.session_id}
+              interview={interview} />
           )}
           <div ref={endRef} />
         </div>
@@ -1301,9 +1297,6 @@ function InterviewView({
               status={interview.turn_job.status} jobId={interview.turn_job.job_id} />}
             {interview.transcription_job && <JobState key={interview.transcription_job.job_id} label="Расшифровка"
               status={interview.transcription_job.status} jobId={interview.transcription_job.job_id} />}
-            {interview.report_status && interview.report_status !== "not_requested" &&
-              <JobState key={interview.report_job_id} label="Отчёт" jobId={interview.report_job_id}
-                status={interview.report_status === "ready" ? "succeeded" : interview.report_status} />}
             {question && remaining !== null && (remaining > 0
               ? <time className="answer-timer" role="timer" dateTime={question.deadline_at}
                   title={new Date(question.deadline_at).toLocaleString("ru-RU")}>
@@ -1323,7 +1316,8 @@ function InterviewView({
 function Message({ message, isLatest }: { message: ChatMessage; isLatest: boolean }) {
   if (message.role === "user") {
     return (
-      <article className="message message--user">
+      <article className="message message--user" id={message.answerId ? `answer-${message.answerId}` : undefined}
+        tabIndex={message.answerId ? -1 : undefined}>
         <div className="user-bubble">{message.content}</div>
       </article>
     );
@@ -1348,6 +1342,165 @@ function GrowthList({ label, items }: { label: string; items: string[] }) {
         <div key={`${index}-${item.slice(0, 16)}`}><span>0{index + 1}</span><p>{item}</p></div>
       ))}
     </div>
+  );
+}
+
+const axisLabels: Record<AxisResult["axis"], string> = {
+  technical_accuracy: "Техническая корректность",
+  answer_structure: "Структура ответа",
+  depth: "Глубина ответа",
+};
+
+function scoreLabel(score: number | null) {
+  return score === null ? "Недостаточно данных" : `${score.toLocaleString("ru-RU")} / 10`;
+}
+
+function Citations({ evidence, answers }: { evidence: Quote[]; answers: ChatMessage[] }) {
+  const quotes = evidence.filter(({ answer_message_id, quote }) =>
+    answers.some((answer) => answer.answerId === answer_message_id && answer.content.includes(quote)),
+  );
+  if (!quotes.length) return null;
+  return (
+    <div className="report-citations">
+      {quotes.map(({ answer_message_id, quote }, index) => (
+        <button key={`${answer_message_id}-${index}`} type="button" title="Перейти к ответу"
+          onClick={() => document.getElementById(`answer-${answer_message_id}`)?.focus()}>
+          «{quote}» <span aria-hidden="true">↗</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ReportCard({ sessionId, interview }: { sessionId: string; interview: InterviewResponse }) {
+  const { report_status: status, report_job_id: jobId, messages: answers } = interview;
+  const [report, setReport] = useState<Report | null>(null);
+  const [error, setError] = useState("");
+  const [loadVersion, setLoadVersion] = useState(0);
+
+  useEffect(() => {
+    if (status !== "ready") return;
+    let active = true;
+    let timer: number;
+    async function load() {
+      try {
+        const result = await api.getReport(sessionId);
+        if (!active) return;
+        if (result.session_id !== sessionId) throw new Error("Wrong report session");
+        if ("job_id" in result) timer = window.setTimeout(load, 1000);
+        else setReport(result);
+      } catch (error) {
+        if (active) setError(`Не удалось загрузить отчёт. ${messageFor(error)}`);
+      }
+    }
+    void load();
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [sessionId, status, loadVersion]);
+
+  return (
+    <section className="feedback-card" aria-label="Разбор интервью">
+      <div className="feedback-head">
+        <div>
+          <h2>Разбор интервью</h2>
+          {report && <p>{report.summary}</p>}
+          {(status === "pending" || status === "failed") && <JobState label="Отчёт" status={status} jobId={jobId} />}
+          {(!status || status === "not_requested") && <p>Отчёт недоступен.</p>}
+          {status === "ready" && !report && !error && <p role="status">Загружаем отчёт…</p>}
+          {error && <>
+            <p role="alert">{error}</p>
+            <button type="button" className="button button--secondary" onClick={() => {
+              setError("");
+              setLoadVersion((version) => version + 1);
+            }}>Загрузить отчёт</button>
+          </>}
+        </div>
+        {report && <div className="report-overall"><span>Общий балл</span><strong>{scoreLabel(report.overall_score)}</strong></div>}
+      </div>
+      {report && <>
+        <div className="report-axes">
+          {report.axes.map((axis) => (
+            <div className="report-axis" key={axis.axis}>
+              <h3>{axisLabels[axis.axis]}</h3>
+              <strong>{scoreLabel(axis.score)}</strong>
+              <p>{axis.rationale}</p>
+              <Citations evidence={axis.evidence} answers={answers} />
+            </div>
+          ))}
+        </div>
+        <GrowthList label="ОЦЕНКИ ПО НАВЫКАМ" items={report.skill_scores.map(({ skill, score }) => `${skill} · ${scoreLabel(score)}`)} />
+        <GrowthList label="СИЛЬНЫЕ СТОРОНЫ" items={report.strengths} />
+        <GrowthList label="ТОЧКИ РОСТА" items={report.weaknesses} />
+        <GrowthList label="РЕКОМЕНДАЦИИ" items={report.next_steps} />
+        <AnalystChat sessionId={sessionId} answers={answers} />
+      </>}
+    </section>
+  );
+}
+
+function AnalystChat({ sessionId, answers }: { sessionId: string; answers: ChatMessage[] }) {
+  const [history, setHistory] = useState<History | null>(null);
+  const [question, setQuestion] = useState("");
+  const [error, setError] = useState("");
+  const [sending, setSending] = useState(false);
+  const [loadVersion, setLoadVersion] = useState(0);
+  const attempt = useRef<{ question: string; key: string } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    api.getAnalystHistory(sessionId).then((result) => {
+      if (active) setHistory(result);
+    }).catch((error: unknown) => {
+      if (active) setError(`Не удалось загрузить историю. ${messageFor(error)}`);
+    });
+    return () => { active = false; };
+  }, [sessionId, loadVersion]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const value = question.trim();
+    if (!value || sending || !history) return;
+    if (attempt.current?.question !== value) attempt.current = { question: value, key: crypto.randomUUID() };
+    setSending(true);
+    setError("");
+    try {
+      await api.askAnalyst(sessionId, { question: value }, attempt.current.key);
+      setHistory(await api.getAnalystHistory(sessionId));
+      attempt.current = null;
+      setQuestion("");
+    } catch (error) {
+      setError(messageFor(error));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <section className="analyst-chat" aria-label="Чат с аналитиком">
+      <h3>Чат с аналитиком</h3>
+      {history?.messages.map((message) => (
+        <div key={message.message_id} className={`analyst-chat-message analyst-chat-message--${message.role}`}>
+          <span>{message.role === "assistant" ? "Аналитик" : "Вы"}</span>
+          <p>{message.content}</p>
+          <Citations evidence={message.evidence} answers={answers} />
+        </div>
+      ))}
+      {error && <p className="analyst-chat-error" role="alert">{error}</p>}
+      {!history ? (
+        error ? <button type="button" className="button button--secondary" onClick={() => {
+          setError("");
+          setLoadVersion((version) => version + 1);
+        }}>Загрузить историю</button> : <p role="status">Загружаем историю…</p>
+      ) : (
+        <form className="analyst-chat-form" onSubmit={submit}>
+          <input value={question} onChange={(event) => setQuestion(event.target.value)} readOnly={sending}
+            maxLength={2000} placeholder="Задайте вопрос по отчёту…" aria-label="Вопрос аналитику" />
+          <button type="submit" className="send-button" aria-label="Отправить вопрос" disabled={!question.trim() || sending}>
+            <Icon name="arrow" />
+          </button>
+        </form>
+      )}
+      {sending && <p role="status">Аналитик готовит ответ…</p>}
+    </section>
   );
 }
 

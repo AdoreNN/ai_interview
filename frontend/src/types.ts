@@ -9,6 +9,7 @@ export type InterviewSession = Pick<Session,
 export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
+  answerId?: string | null;
 }
 
 export interface Evaluation {

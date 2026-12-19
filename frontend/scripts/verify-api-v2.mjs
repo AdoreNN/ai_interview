@@ -186,3 +186,45 @@ test("a late answer returns the shared error and cancellation uses its own key",
     body: undefined,
   });
 });
+
+test("v2 report and analyst chat load shared fixtures and retry a failed question with the same key", async (t) => {
+  const report = fixtures["report-ready"];
+  const queued = fixtures["getReport-queued"];
+  const history = fixtures["chat-history-with-evidence"];
+  const question = fixtures["chat-question"];
+  const problem = fixtures["error-dependency_unavailable"];
+  const conflict = fixtures["error-conflict"];
+  const responses = [
+    Response.json(fixtures["refreshToken-token"]),
+    Response.json(queued, { status: 202 }),
+    Response.json(conflict, { status: 409 }),
+    Response.json(report),
+    Response.json(problem, { status: 503 }),
+    Response.json(fixtures["chat-reply"]),
+    Response.json(history),
+  ];
+  const { api, ApiError, calls } = await setup(t, () => responses.shift());
+  const token = await api.restore();
+  const id = report.session_id;
+  const key = "analyst-retry-test";
+  assert.deepEqual(await api.getReport(id), queued);
+  await assert.rejects(api.getAnalystHistory(id), (error) =>
+    error instanceof ApiError && error.status === 409 && error.message === conflict.message,
+  );
+  assert.deepEqual(await api.getReport(id), report);
+  await assert.rejects(api.askAnalyst(id, question, key), (error) =>
+    error instanceof ApiError && error.status === 503 && error.message === problem.message,
+  );
+  assert.deepEqual(await api.askAnalyst(id, question, key), fixtures["chat-reply"]);
+  assert.deepEqual(await api.getAnalystHistory(id), history);
+
+  const path = `/api/v2/sessions/${id}/report`;
+  assert.deepEqual(calls.slice(1).map(({ path, method }) => [method, path]), [
+    ["GET", path], ["GET", `${path}/chat`], ["GET", path],
+    ["POST", `${path}/chat`], ["POST", `${path}/chat`], ["GET", `${path}/chat`],
+  ]);
+  assert.ok(calls.slice(1).every(({ token: header }) => header === `Bearer ${token.access_token}`));
+  assert.equal(calls[4].key, key);
+  assert.deepEqual(calls[4].body, question);
+  assert.deepEqual(calls[5], calls[4]);
+});

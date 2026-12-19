@@ -1009,6 +1009,11 @@ svg {
   line-height: 1.6;
 }
 
+.message--user:focus .user-bubble {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
 .thinking {
   display: flex;
   height: 27px;
@@ -1247,6 +1252,66 @@ kbd {
   color: var(--muted-2);
   font-family: var(--mono);
   font-size: 10px;
+}
+
+.report-overall {
+  display: grid;
+  flex: 0 0 auto;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.report-overall strong,
+.report-axis > strong {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.report-axes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 1px;
+  background: var(--border-soft);
+}
+
+.report-axis {
+  padding: 18px;
+  background: var(--raised);
+}
+
+.report-axis h3,
+.analyst-chat h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.report-axis p,
+.analyst-chat > p[role="status"] {
+  margin: 6px 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.report-citations {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+
+.report-citations button {
+  padding: 3px 0;
+  border: 0;
+  color: var(--accent);
+  background: transparent;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  text-align: left;
+  text-decoration: underline;
 }
 
 .score-grid {
