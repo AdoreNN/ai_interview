@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net/pyodide/v0.27.7/full/; connect-src https://cdn.jsdelivr.net/pyodide/v0.27.7/full/; worker-src blob:">
+<title>Среда выполнения Python</title>
+<script>
+  function runPython() {
+    self.onmessage = async ({ data: { setup, code, checks } }) => {
+      let python;
+      try {
+        const indexURL = "https://cdn.jsdelivr.net/pyodide/v0.27.7/full/";
+        importScripts(indexURL + "pyodide.js");
+        python = await loadPyodide({ indexURL, stdout: () => {}, stderr: () => {} });
+      } catch {
+        self.postMessage({ kind: "unavailable" });
+        return;
+      }
+      self.postMessage({ kind: "ready" });
+      try {
+        python.runPython(setup + "\n" + code + "\npass");
+        python.runPython(checks + "\npass");
+        self.postMessage({ kind: "passed" });
+      } catch (error) {
+        self.postMessage({ kind: "failed", error: String(error.message).trim().slice(-800) });
+      }
+    };
+  }
+
+  window.addEventListener("message", function start(event) {
+    if (event.source !== parent || !event.ports[0]) return;
+    window.removeEventListener("message", start);
+    const port = event.ports[0];
+    const url = URL.createObjectURL(new Blob(["(" + runPython.toString() + ")()"], { type: "text/javascript" }));
+    try {
+      const worker = new Worker(url);
+      worker.onmessage = ({ data }) => port.postMessage(data);
+      worker.onerror = () => port.postMessage({ kind: "unavailable" });
+      worker.postMessage(event.data);
+    } catch {
+      port.postMessage({ kind: "unavailable" });
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  });
+</script>
+</html>

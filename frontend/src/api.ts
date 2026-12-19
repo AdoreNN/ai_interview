@@ -150,6 +150,10 @@ export const api = {
   listSessions: (cursor?: string) =>
     authorized<Sessions>(cursor ? `/sessions?cursor=${encodeURIComponent(cursor)}` : "/sessions"),
   getSession: (id: string) => authorized<Session>(`/sessions/${id}`),
+  codingHint: (task: string, code: string, error: string, signal: AbortSignal) =>
+    authorized<{ hint: string | null }>("/coding/hint", {
+      method: "POST", body: JSON.stringify({ task, code, error }), signal,
+    }),
   createSession: (payload: SessionCreate, key: string) => mutate<Session>("/sessions", key, payload),
   uploadResume: (id: string, file: File, key: string) => {
     const body = new FormData();

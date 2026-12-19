@@ -1938,6 +1938,18 @@ kbd {
 .settings-section h3 { margin: 0 0 2px; font-size: 14px; font-weight: 600; }
 .settings-themes { grid-template-columns: repeat(3, 1fr); }
 .settings-field { min-width: 0; }
+.coding-practice { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.coding-practice h1, .coding-practice p, .coding-practice pre { margin: 0; }
+.coding-practice pre, .coding-practice textarea {
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  font: 0.9rem/1.5 monospace;
+}
+.coding-practice textarea { width: 100%; color: inherit; background: transparent; resize: vertical; }
+.coding-practice details pre { margin-top: 8px; }
+.coding-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .settings-field select {
   width: 100%;
   min-width: 0;

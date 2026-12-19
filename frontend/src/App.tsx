@@ -6,6 +6,7 @@ import { playPcmStream } from "./audioStream";
 import { useAnswerRecorder } from "./answerRecorder";
 import { downloadInterviewReport, reportAxisLabels } from "./interviewReport";
 import { SettingsDialog } from "./SettingsDialog";
+import { CodingPractice } from "./CodingPractice";
 import { RoutedAudio } from "./RoutedAudio";
 import { readPreferences, savePreferences, setAudioOutput, supportsOutputSelection } from "./preferences";
 import type { Preferences } from "./preferences";
@@ -110,7 +111,7 @@ const completedDemoInterview: InterviewResponse = {
   },
 };
 
-const workspaceTitles = { interviews: "Интервью", resumes: "Мои резюме", settings: "Настройки" };
+const workspaceTitles = { interviews: "Интервью", resumes: "Мои резюме", coding: "Лайвкодинг", settings: "Настройки" };
 type WorkspacePage = keyof typeof workspaceTitles;
 
 const stageLabels: Record<StageAgent, string> = {
@@ -558,6 +559,7 @@ function Workspace({
         </div>
         {page === "resumes" && <ResumeSessions sessions={sessions} loading={loading} hasMore={Boolean(cursor)}
           onSelect={chooseSession} onMore={loadMore} onNew={newInterview} />}
+        {page === "coding" && <CodingPractice demoMode={demoMode} />}
         {page === "settings" && <SettingsView email={email} answerSeconds={answerSeconds} preferences={preferences} onPreferencesChange={onPreferencesChange}
           onSave={(seconds) => {
             localStorage.setItem(settingsKey, String(seconds));
@@ -771,6 +773,11 @@ function Sidebar({
             onClick={() => onNavigate("resumes")}>
             <Icon name="file" />
             <span>Мои резюме</span>
+          </button>
+          <button className="nav-row" aria-current={page === "coding" ? "page" : undefined}
+            onClick={() => onNavigate("coding")}>
+            <Icon name="file" />
+            <span>Лайвкодинг</span>
           </button>
         </nav>
 
