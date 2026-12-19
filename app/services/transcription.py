@@ -9,7 +9,7 @@ MAX_AUDIO_BYTES = 5_000_000
 logger = logging.getLogger(__name__)
 
 
-def transcribe(audio: bytes) -> str:
+def transcribe(audio: bytes, *, language: str | None = None) -> str:
     settings = get_settings()
     if not settings.stt_url:
         raise HTTPException(status_code=503, detail="Распознавание речи не подключено")
@@ -24,7 +24,7 @@ def transcribe(audio: bytes) -> str:
         response = httpx.post(
             settings.stt_url.rstrip("/") + "/transcribe",
             content=audio, headers=headers,
-            params={"language": settings.stt_language}, timeout=90,
+            params={"language": language or settings.stt_language}, timeout=90,
         )
         if response.status_code in {413, 422}:
             raise HTTPException(status_code=response.status_code, detail="Не удалось распознать аудиозапись")

@@ -3,7 +3,7 @@ from functools import lru_cache
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_gigachat.chat_models import GigaChat
 
-from app.core.config import get_settings
+from app.core.config import get_llm_settings
 
 
 STUB_QUESTIONS = {
@@ -66,14 +66,17 @@ class StubLLM:
 
 @lru_cache
 def get_llm(temperature: float = 0.5) -> GigaChat | StubLLM:
-    settings = get_settings()
+    settings = get_llm_settings()
     if settings.llm_mode == "stub":
         return StubLLM()
     return GigaChat(
         credentials=settings.gigachat_credentials.get_secret_value(),
         scope=settings.gigachat_scope,
         verify_ssl_certs=settings.gigachat_verify_ssl,
+        ca_bundle_file=settings.gigachat_ca_bundle_file or None,
         model=settings.gigachat_model,
         temperature=temperature,
         max_tokens=1024,
+        timeout=20.0,
+        max_retries=0,
     )

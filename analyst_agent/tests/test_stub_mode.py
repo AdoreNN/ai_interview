@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from grillo_service_auth import service_headers
 from app.config import get_settings
 from app.main import app
 
@@ -16,7 +17,7 @@ SAMPLE = json.loads(
 def stub_client(monkeypatch):
     monkeypatch.setenv("LLM_MODE", "stub")
     get_settings.cache_clear()
-    yield TestClient(app)
+    yield TestClient(app, headers=service_headers("analyst"))
     get_settings.cache_clear()
 
 

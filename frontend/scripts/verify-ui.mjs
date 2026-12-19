@@ -10,9 +10,12 @@ const requiredApiPaths = [
   "/auth/sign-up",
   "/auth/sign-in",
   "/sessions",
-  "/resume",
+  "/auth/refresh",
+  "/auth/sign-out",
   "/interview/start",
-  "/interview/answer",
+  "/interview/turns",
+  "/interview/cancel",
+  "/jobs/",
 ];
 
 for (const path of requiredApiPaths) {
@@ -26,7 +29,8 @@ const requiredUiMarkers = [
   "FeedbackCard",
   "Посмотреть демо",
   "Новое интервью",
-  "Добавить PDF-резюме",
+  "Создать сессию",
+  "Время на ответ, сек.",
 ];
 
 for (const marker of requiredUiMarkers) {

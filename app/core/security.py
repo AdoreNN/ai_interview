@@ -53,3 +53,35 @@ def decode_access_token(token: str) -> uuid.UUID:
     except (InvalidTokenError, ValueError, TypeError) as exc:
         raise ValueError("invalid access token") from exc
 
+
+V2_AUDIENCE = "grillo-api-v2"
+
+
+def issue_v2_access(user_id: uuid.UUID, session_id: uuid.UUID) -> tuple[str, datetime]:
+    settings = get_settings()
+    now = datetime.now(UTC).replace(microsecond=0)
+    expires = now + timedelta(minutes=settings.access_token_expire_minutes)
+    token = jwt.encode(
+        {
+            "sub": str(user_id), "sid": str(session_id), "type": "access",
+            "aud": V2_AUDIENCE, "iat": now, "exp": expires, "jti": str(uuid.uuid4()),
+        },
+        settings.jwt_secret.get_secret_value(),
+        algorithm=settings.jwt_algorithm,
+    )
+    return token, expires
+
+
+def decode_v2_access(token: str) -> tuple[uuid.UUID, uuid.UUID]:
+    settings = get_settings()
+    try:
+        payload = jwt.decode(
+            token, settings.jwt_secret.get_secret_value(),
+            algorithms=[settings.jwt_algorithm], audience=V2_AUDIENCE,
+            options={"require": ["sub", "sid", "exp", "iat", "jti"], "strict_aud": True},
+        )
+        if payload.get("type") != "access" or not isinstance(payload["sid"], str):
+            raise InvalidTokenError("unexpected token")
+        return uuid.UUID(payload["sub"]), uuid.UUID(payload["sid"])
+    except (InvalidTokenError, ValueError, TypeError, OverflowError) as exc:
+        raise ValueError("invalid v2 access token") from exc

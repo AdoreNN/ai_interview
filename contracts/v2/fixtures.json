@@ -1,0 +1,2595 @@
+[
+  {
+    "id": "interview-active",
+    "operation": "getInterview",
+    "direction": "response",
+    "valid": true,
+    "value": {
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "revision": 6,
+      "status": "in_progress",
+      "question": {
+        "question_id": "10000000-0000-4000-8000-000000000002",
+        "stage": "tech",
+        "topic": "PostgreSQL",
+        "prompt": "Как вы оптимизировали запрос?",
+        "source_ids": [
+          "10000000-0000-4000-8000-000000000005"
+        ],
+        "opened_at": "2026-12-09T12:00:00Z",
+        "deadline_at": "2026-12-09T12:02:00Z"
+      },
+      "turns": [],
+      "stages": [
+        {
+          "stage": "hr",
+          "topics_done": 3,
+          "topics_total": 3,
+          "status": "done"
+        },
+        {
+          "stage": "tech",
+          "topics_done": 0,
+          "topics_total": 4,
+          "status": "current"
+        },
+        {
+          "stage": "manager",
+          "topics_done": 0,
+          "topics_total": 3,
+          "status": "upcoming"
+        }
+      ],
+      "progress_percent": 30,
+      "report_status": "not_requested",
+      "turn_job": null,
+      "transcription_job": null,
+      "report_job_id": null
+    },
+    "status": 200
+  },
+  {
+    "id": "session-create",
+    "operation": "createSession",
+    "direction": "request",
+    "media": "application/json",
+    "valid": true,
+    "value": {
+      "target_position": "Python backend developer",
+      "level": "junior",
+      "mode": "portfolio_defense",
+      "answer_limit_seconds": 120,
+      "title": "Практика по backend"
+    }
+  },
+  {
+    "id": "resume-multipart-fields",
+    "operation": "parseResume",
+    "direction": "request",
+    "media": "multipart/form-data",
+    "valid": true,
+    "value": {
+      "file": "<PDF bytes>"
+    }
+  },
+  {
+    "id": "resume-parse",
+    "operation": "parseResume",
+    "direction": "response",
+    "status": 200,
+    "valid": true,
+    "value": {
+      "resume": {
+        "skills": [
+          "Python",
+          "PostgreSQL"
+        ],
+        "experience_years": {
+          "PostgreSQL": 2
+        },
+        "suggested_questions": [
+          {
+            "stage": "tech",
+            "topic": "PostgreSQL",
+            "prompt": "Как проверили эффект индекса?"
+          }
+        ]
+      },
+      "fragments": [
+        {
+          "fragment_id": "10000000-0000-4000-8000-000000000033",
+          "page": 1,
+          "text": "Python и PostgreSQL."
+        }
+      ]
+    }
+  },
+  {
+    "id": "portfolio-with-consent",
+    "operation": "readPortfolio",
+    "direction": "request",
+    "media": "application/json",
+    "valid": true,
+    "value": {
+      "repository_urls": [
+        "https://github.com/example/candidate-project"
+      ],
+      "consent": true
+    }
+  },
+  {
+    "id": "portfolio-missing-consent",
+    "operation": "readPortfolio",
+    "direction": "request",
+    "media": "application/json",
+    "valid": false,
+    "value": {
+      "repository_urls": [
+        "https://github.com/example/candidate-project"
+      ],
+      "consent": false
+    }
+  },
+  {
+    "id": "portfolio-source",
+    "operation": "readPortfolio",
+    "direction": "response",
+    "status": 200,
+    "valid": true,
+    "value": {
+      "evidence": [
+        {
+          "evidence_id": "10000000-0000-4000-8000-000000000005",
+          "source_url": "https://github.com/example/candidate-project",
+          "title": "Candidate project",
+          "excerpt": "Query performance and tenant isolation."
+        }
+      ],
+      "topics": [
+        "PostgreSQL"
+      ],
+      "sources": [
+        {
+          "repository_url": "https://github.com/candidate/demo",
+          "status": "ready",
+          "evidence_ids": [
+            "10000000-0000-4000-8000-000000000005"
+          ],
+          "reason": null
+        },
+        {
+          "repository_url": "https://github.com/candidate/missing",
+          "status": "unavailable",
+          "evidence_ids": [],
+          "reason": "not_found"
+        }
+      ]
+    }
+  },
+  {
+    "id": "audio-multipart-fields",
+    "operation": "transcribeAudio",
+    "direction": "request",
+    "media": "multipart/form-data",
+    "valid": true,
+    "value": {
+      "file": "<audio bytes>",
+      "question_id": "10000000-0000-4000-8000-000000000002"
+    }
+  },
+  {
+    "id": "audio-recognition",
+    "operation": "transcribeAudio",
+    "direction": "response",
+    "status": 200,
+    "valid": true,
+    "value": {
+      "text": "Сравнил план выполнения запроса и добавил составной индекс по tenant_id и created_at.",
+      "language": "ru"
+    }
+  },
+  {
+    "id": "audio-public-resource",
+    "operation": "getTranscription",
+    "direction": "response",
+    "status": 200,
+    "valid": true,
+    "value": {
+      "transcription_id": "10000000-0000-4000-8000-000000000007",
+      "question_id": "10000000-0000-4000-8000-000000000002",
+      "text": "Сравнил план выполнения запроса и добавил составной индекс по tenant_id и created_at.",
+      "language": "ru"
+    }
+  },
+  {
+    "id": "turn-start",
+    "operation": "runStageTurn",
+    "direction": "request",
+    "media": "application/json",
+    "valid": true,
+    "value": {
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "turn_id": "10000000-0000-4000-8000-000000000002",
+      "revision": 3,
+      "mode": "portfolio_defense",
+      "target_position": "Python backend developer",
+      "level": "junior",
+      "current_question": null,
+      "history": [],
+      "resume": {
+        "skills": [
+          "Python",
+          "PostgreSQL"
+        ],
+        "experience_years": {
+          "PostgreSQL": 2
+        },
+        "suggested_questions": [
+          {
+            "stage": "tech",
+            "topic": "PostgreSQL",
+            "prompt": "Как проверили эффект индекса?"
+          }
+        ]
+      },
+      "evidence": [
+        {
+          "evidence_id": "10000000-0000-4000-8000-000000000005",
+          "source_url": "https://github.com/example/candidate-project",
+          "title": "Candidate project",
+          "excerpt": "Query performance and tenant isolation."
+        }
+      ],
+      "focus_topics": [],
+      "topics_remaining": 3,
+      "followups_remaining": 2,
+      "input_kind": "start_stage",
+      "answer": null
+    }
+  },
+  {
+    "id": "turn-after-answer",
+    "operation": "runStageTurn",
+    "direction": "request",
+    "media": "application/json",
+    "valid": true,
+    "value": {
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "turn_id": "10000000-0000-4000-8000-000000000002",
+      "revision": 3,
+      "mode": "portfolio_defense",
+      "target_position": "Python backend developer",
+      "level": "junior",
+      "current_question": {
+        "question_id": "10000000-0000-4000-8000-000000000002",
+        "stage": "tech",
+        "topic": "PostgreSQL",
+        "prompt": "Как вы оптимизировали запрос?",
+        "source_ids": [
+          "10000000-0000-4000-8000-000000000005"
+        ],
+        "opened_at": "2026-12-09T12:00:00Z",
+        "deadline_at": "2026-12-09T12:02:00Z"
+      },
+      "history": [],
+      "resume": {
+        "skills": [
+          "Python",
+          "PostgreSQL"
+        ],
+        "experience_years": {
+          "PostgreSQL": 2
+        },
+        "suggested_questions": [
+          {
+            "stage": "tech",
+            "topic": "PostgreSQL",
+            "prompt": "Как проверили эффект индекса?"
+          }
+        ]
+      },
+      "evidence": [
+        {
+          "evidence_id": "10000000-0000-4000-8000-000000000005",
+          "source_url": "https://github.com/example/candidate-project",
+          "title": "Candidate project",
+          "excerpt": "Query performance and tenant isolation."
+        }
+      ],
+      "focus_topics": [],
+      "topics_remaining": 3,
+      "followups_remaining": 2,
+      "input_kind": "answer",
+      "answer": "Сравнил план выполнения запроса и добавил составной индекс по tenant_id и created_at."
+    }
+  },
+  {
+    "id": "turn-after-timeout",
+    "operation": "runStageTurn",
+    "direction": "request",
+    "media": "application/json",
+    "valid": true,
+    "value": {
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "turn_id": "10000000-0000-4000-8000-000000000002",
+      "revision": 3,
+      "mode": "portfolio_defense",
+      "target_position": "Python backend developer",
+      "level": "junior",
+      "current_question": {
+        "question_id": "10000000-0000-4000-8000-000000000002",
+        "stage": "tech",
+        "topic": "PostgreSQL",
+        "prompt": "Как вы оптимизировали запрос?",
+        "source_ids": [
+          "10000000-0000-4000-8000-000000000005"
+        ],
+        "opened_at": "2026-12-09T12:00:00Z",
+        "deadline_at": "2026-12-09T12:02:00Z"
+      },
+      "history": [],
+      "resume": {
+        "skills": [
+          "Python",
+          "PostgreSQL"
+        ],
+        "experience_years": {
+          "PostgreSQL": 2
+        },
+        "suggested_questions": [
+          {
+            "stage": "tech",
+            "topic": "PostgreSQL",
+            "prompt": "Как проверили эффект индекса?"
+          }
+        ]
+      },
+      "evidence": [
+        {
+          "evidence_id": "10000000-0000-4000-8000-000000000005",
+          "source_url": "https://github.com/example/candidate-project",
+          "title": "Candidate project",
+          "excerpt": "Query performance and tenant isolation."
+        }
+      ],
+      "focus_topics": [],
+      "topics_remaining": 3,
+      "followups_remaining": 2,
+      "input_kind": "timeout",
+      "answer": null
+    }
+  },
+  {
+    "id": "timeout-cannot-carry-answer",
+    "operation": "runStageTurn",
+    "direction": "request",
+    "media": "application/json",
+    "valid": false,
+    "value": {
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "turn_id": "10000000-0000-4000-8000-000000000002",
+      "revision": 3,
+      "mode": "portfolio_defense",
+      "target_position": "Python backend developer",
+      "level": "junior",
+      "current_question": {
+        "question_id": "10000000-0000-4000-8000-000000000002",
+        "stage": "tech",
+        "topic": "PostgreSQL",
+        "prompt": "Как вы оптимизировали запрос?",
+        "source_ids": [
+          "10000000-0000-4000-8000-000000000005"
+        ],
+        "opened_at": "2026-12-09T12:00:00Z",
+        "deadline_at": "2026-12-09T12:02:00Z"
+      },
+      "history": [],
+      "resume": {
+        "skills": [
+          "Python",
+          "PostgreSQL"
+        ],
+        "experience_years": {
+          "PostgreSQL": 2
+        },
+        "suggested_questions": [
+          {
+            "stage": "tech",
+            "topic": "PostgreSQL",
+            "prompt": "Как проверили эффект индекса?"
+          }
+        ]
+      },
+      "evidence": [
+        {
+          "evidence_id": "10000000-0000-4000-8000-000000000005",
+          "source_url": "https://github.com/example/candidate-project",
+          "title": "Candidate project",
+          "excerpt": "Query performance and tenant isolation."
+        }
+      ],
+      "focus_topics": [],
+      "topics_remaining": 3,
+      "followups_remaining": 2,
+      "input_kind": "timeout",
+      "answer": "Сравнил план выполнения запроса и добавил составной индекс по tenant_id и created_at."
+    }
+  },
+  {
+    "id": "turn-follow-up",
+    "operation": "runStageTurn",
+    "direction": "response",
+    "status": 200,
+    "valid": true,
+    "value": {
+      "decision": "follow_up",
+      "evaluation": {
+        "score": 8,
+        "reason": "Объяснил порядок столбцов в индексе."
+      },
+      "reaction": "Понятно.",
+      "next_question": {
+        "topic": "PostgreSQL",
+        "prompt": "Как проверили влияние на запись?",
+        "source_ids": [
+          "10000000-0000-4000-8000-000000000005"
+        ]
+      }
+    },
+    "paired_request": "turn-after-answer"
+  },
+  {
+    "id": "first-topic",
+    "operation": "runStageTurn",
+    "direction": "response",
+    "valid": true,
+    "value": {
+      "decision": "new_topic",
+      "evaluation": null,
+      "reaction": null,
+      "next_question": {
+        "topic": "PostgreSQL",
+        "prompt": "Как вы оптимизировали запрос?",
+        "source_ids": []
+      }
+    },
+    "paired_request": "turn-start",
+    "status": 200
+  },
+  {
+    "id": "turn-closed",
+    "operation": "runStageTurn",
+    "direction": "response",
+    "status": 200,
+    "valid": true,
+    "value": {
+      "decision": "finish_stage",
+      "evaluation": null,
+      "reaction": null,
+      "next_question": null
+    },
+    "paired_request": "turn-after-timeout"
+  },
+  {
+    "id": "active-stage-must-return-question",
+    "operation": "runStageTurn",
+    "direction": "response",
+    "status": 200,
+    "valid": false,
+    "value": {
+      "decision": "new_topic",
+      "evaluation": null,
+      "reaction": null,
+      "next_question": null
+    }
+  },
+  {
+    "id": "interview-answer",
+    "operation": "submitInterviewTurn",
+    "direction": "request",
+    "media": "application/json",
+    "valid": true,
+    "value": {
+      "question_id": "10000000-0000-4000-8000-000000000002",
+      "answer": "Сравнил план выполнения запроса и добавил составной индекс по tenant_id и created_at."
+    }
+  },
+  {
+    "id": "queued-job",
+    "operation": "submitInterviewTurn",
+    "direction": "response",
+    "status": 202,
+    "valid": true,
+    "value": {
+      "job_id": "10000000-0000-4000-8000-000000000004",
+      "job_type": "advance_interview",
+      "status": "queued",
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "result": null,
+      "error": null
+    }
+  },
+  {
+    "id": "finished-job-resource",
+    "operation": "getJob",
+    "direction": "response",
+    "status": 200,
+    "valid": true,
+    "value": {
+      "job_id": "10000000-0000-4000-8000-000000000004",
+      "job_type": "advance_interview",
+      "status": "succeeded",
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "result": {
+        "resource_type": "interview",
+        "resource_id": "10000000-0000-4000-8000-000000000001",
+        "href": "/api/v2/sessions/10000000-0000-4000-8000-000000000001/interview"
+      },
+      "error": null
+    }
+  },
+  {
+    "id": "finished-job-must-have-resource",
+    "operation": "getJob",
+    "direction": "response",
+    "status": 200,
+    "valid": false,
+    "value": {
+      "job_id": "10000000-0000-4000-8000-000000000004",
+      "job_type": "advance_interview",
+      "status": "succeeded",
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "result": null,
+      "error": null
+    }
+  },
+  {
+    "id": "no-interview-credit",
+    "operation": "startInterview",
+    "direction": "response",
+    "status": 402,
+    "valid": true,
+    "value": {
+      "code": "entitlement_required",
+      "message": "Нужна попытка.",
+      "trace_id": "test-trace"
+    }
+  },
+  {
+    "id": "deadline-conflict",
+    "operation": "submitInterviewTurn",
+    "direction": "response",
+    "status": 409,
+    "valid": true,
+    "value": {
+      "code": "deadline_passed",
+      "message": "Дедлайн истёк.",
+      "trace_id": "test-trace"
+    }
+  },
+  {
+    "id": "analyst-input",
+    "operation": "buildReport",
+    "direction": "request",
+    "media": "application/json",
+    "valid": true,
+    "value": {
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "target_position": "Python backend developer",
+      "level": "junior",
+      "mode": "portfolio_defense",
+      "turns": [
+        {
+          "question": {
+            "question_id": "10000000-0000-4000-8000-000000000002",
+            "stage": "tech",
+            "topic": "PostgreSQL",
+            "prompt": "Как вы оптимизировали запрос?",
+            "source_ids": [
+              "10000000-0000-4000-8000-000000000005"
+            ],
+            "opened_at": "2026-12-09T12:00:00Z",
+            "deadline_at": "2026-12-09T12:02:00Z"
+          },
+          "response_kind": "answer",
+          "answer_message_id": "10000000-0000-4000-8000-000000000003",
+          "answer": "Сравнил план выполнения запроса и добавил составной индекс по tenant_id и created_at.",
+          "score": 8,
+          "reason": "Объяснил порядок столбцов в индексе.",
+          "reaction": "Понятно."
+        }
+      ],
+      "evidence": [
+        {
+          "evidence_id": "10000000-0000-4000-8000-000000000005",
+          "source_url": "https://github.com/example/candidate-project",
+          "title": "Candidate project",
+          "excerpt": "Query performance and tenant isolation."
+        }
+      ]
+    }
+  },
+  {
+    "id": "three-axis-report",
+    "operation": "buildReport",
+    "direction": "response",
+    "status": 200,
+    "valid": true,
+    "value": {
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "rubric_version": "rubric-v2.1",
+      "summary": "Кандидат описал изменение и проверку гипотезы.",
+      "axes": [
+        {
+          "axis": "technical_accuracy",
+          "score": 8,
+          "rationale": "Оценка подтверждена исходным ответом.",
+          "evidence": [
+            {
+              "answer_message_id": "10000000-0000-4000-8000-000000000003",
+              "quote": "добавил составной индекс"
+            }
+          ]
+        },
+        {
+          "axis": "answer_structure",
+          "score": 7,
+          "rationale": "Оценка подтверждена исходным ответом.",
+          "evidence": [
+            {
+              "answer_message_id": "10000000-0000-4000-8000-000000000003",
+              "quote": "добавил составной индекс"
+            }
+          ]
+        },
+        {
+          "axis": "depth",
+          "score": 6,
+          "rationale": "Оценка подтверждена исходным ответом.",
+          "evidence": [
+            {
+              "answer_message_id": "10000000-0000-4000-8000-000000000003",
+              "quote": "добавил составной индекс"
+            }
+          ]
+        }
+      ],
+      "skill_scores": [
+        {
+          "skill": "tech.postgresql",
+          "score": 8
+        }
+      ],
+      "next_steps": [
+        "Потренируйте сравнение планов запроса."
+      ],
+      "overall_score": 7.0,
+      "strengths": [
+        "Объяснил выбор составного индекса."
+      ],
+      "weaknesses": [
+        "Не показал влияние на запросы записи."
+      ]
+    },
+    "paired_request": "analyst-input"
+  },
+  {
+    "id": "missing-axis",
+    "operation": "buildReport",
+    "direction": "response",
+    "status": 200,
+    "valid": false,
+    "value": {
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "rubric_version": "rubric-v2.1",
+      "summary": "Кандидат описал изменение и проверку гипотезы.",
+      "axes": [
+        {
+          "axis": "technical_accuracy",
+          "score": 8,
+          "rationale": "Оценка подтверждена исходным ответом.",
+          "evidence": [
+            {
+              "answer_message_id": "10000000-0000-4000-8000-000000000003",
+              "quote": "добавил составной индекс"
+            }
+          ]
+        },
+        {
+          "axis": "technical_accuracy",
+          "score": 8,
+          "rationale": "Оценка подтверждена исходным ответом.",
+          "evidence": [
+            {
+              "answer_message_id": "10000000-0000-4000-8000-000000000003",
+              "quote": "добавил составной индекс"
+            }
+          ]
+        },
+        {
+          "axis": "depth",
+          "score": 6,
+          "rationale": "Оценка подтверждена исходным ответом.",
+          "evidence": [
+            {
+              "answer_message_id": "10000000-0000-4000-8000-000000000003",
+              "quote": "добавил составной индекс"
+            }
+          ]
+        }
+      ],
+      "skill_scores": [
+        {
+          "skill": "tech.postgresql",
+          "score": 8
+        }
+      ],
+      "next_steps": [
+        "Потренируйте сравнение планов запроса."
+      ],
+      "overall_score": 7.0,
+      "strengths": [
+        "Объяснил выбор составного индекса."
+      ],
+      "weaknesses": [
+        "Не показал влияние на запросы записи."
+      ]
+    }
+  },
+  {
+    "id": "unsupported-score",
+    "operation": "buildReport",
+    "direction": "response",
+    "status": 200,
+    "valid": false,
+    "value": {
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "rubric_version": "rubric-v2.1",
+      "summary": "Кандидат описал изменение и проверку гипотезы.",
+      "axes": [
+        {
+          "axis": "technical_accuracy",
+          "score": 8,
+          "rationale": "Оценка подтверждена исходным ответом.",
+          "evidence": []
+        },
+        {
+          "axis": "answer_structure",
+          "score": 7,
+          "rationale": "Оценка подтверждена исходным ответом.",
+          "evidence": [
+            {
+              "answer_message_id": "10000000-0000-4000-8000-000000000003",
+              "quote": "добавил составной индекс"
+            }
+          ]
+        },
+        {
+          "axis": "depth",
+          "score": 6,
+          "rationale": "Оценка подтверждена исходным ответом.",
+          "evidence": [
+            {
+              "answer_message_id": "10000000-0000-4000-8000-000000000003",
+              "quote": "добавил составной индекс"
+            }
+          ]
+        }
+      ],
+      "skill_scores": [
+        {
+          "skill": "tech.postgresql",
+          "score": 8
+        }
+      ],
+      "next_steps": [
+        "Потренируйте сравнение планов запроса."
+      ],
+      "overall_score": 7.0,
+      "strengths": [
+        "Объяснил выбор составного индекса."
+      ],
+      "weaknesses": [
+        "Не показал влияние на запросы записи."
+      ]
+    }
+  },
+  {
+    "id": "analyst-chat-input",
+    "operation": "buildAnalystReply",
+    "direction": "request",
+    "media": "application/json",
+    "valid": true,
+    "value": {
+      "report": {
+        "session_id": "10000000-0000-4000-8000-000000000001",
+        "rubric_version": "rubric-v2.1",
+        "summary": "Кандидат описал изменение и проверку гипотезы.",
+        "axes": [
+          {
+            "axis": "technical_accuracy",
+            "score": 8,
+            "rationale": "Оценка подтверждена исходным ответом.",
+            "evidence": [
+              {
+                "answer_message_id": "10000000-0000-4000-8000-000000000003",
+                "quote": "добавил составной индекс"
+              }
+            ]
+          },
+          {
+            "axis": "answer_structure",
+            "score": 7,
+            "rationale": "Оценка подтверждена исходным ответом.",
+            "evidence": [
+              {
+                "answer_message_id": "10000000-0000-4000-8000-000000000003",
+                "quote": "добавил составной индекс"
+              }
+            ]
+          },
+          {
+            "axis": "depth",
+            "score": 6,
+            "rationale": "Оценка подтверждена исходным ответом.",
+            "evidence": [
+              {
+                "answer_message_id": "10000000-0000-4000-8000-000000000003",
+                "quote": "добавил составной индекс"
+              }
+            ]
+          }
+        ],
+        "skill_scores": [
+          {
+            "skill": "tech.postgresql",
+            "score": 8
+          }
+        ],
+        "next_steps": [
+          "Потренируйте сравнение планов запроса."
+        ],
+        "overall_score": 7.0,
+        "strengths": [
+          "Объяснил выбор составного индекса."
+        ],
+        "weaknesses": [
+          "Не показал влияние на запросы записи."
+        ]
+      },
+      "turns": [
+        {
+          "question": {
+            "question_id": "10000000-0000-4000-8000-000000000002",
+            "stage": "tech",
+            "topic": "PostgreSQL",
+            "prompt": "Как вы оптимизировали запрос?",
+            "source_ids": [
+              "10000000-0000-4000-8000-000000000005"
+            ],
+            "opened_at": "2026-12-09T12:00:00Z",
+            "deadline_at": "2026-12-09T12:02:00Z"
+          },
+          "response_kind": "answer",
+          "answer_message_id": "10000000-0000-4000-8000-000000000003",
+          "answer": "Сравнил план выполнения запроса и добавил составной индекс по tenant_id и created_at.",
+          "score": 8,
+          "reason": "Объяснил порядок столбцов в индексе.",
+          "reaction": "Понятно."
+        }
+      ],
+      "history": [],
+      "question": "Почему балл 8?"
+    }
+  },
+  {
+    "id": "analyst-chat-output",
+    "operation": "buildAnalystReply",
+    "direction": "response",
+    "status": 200,
+    "valid": true,
+    "value": {
+      "answer": "Вы назвали конкретное изменение.",
+      "evidence": [
+        {
+          "answer_message_id": "10000000-0000-4000-8000-000000000003",
+          "quote": "добавил составной индекс"
+        }
+      ]
+    },
+    "paired_request": "analyst-chat-input"
+  },
+  {
+    "id": "practice-plan-input",
+    "operation": "buildPracticePlan",
+    "direction": "request",
+    "media": "application/json",
+    "valid": true,
+    "value": {
+      "report": {
+        "session_id": "10000000-0000-4000-8000-000000000001",
+        "rubric_version": "rubric-v2.1",
+        "summary": "Кандидат описал изменение и проверку гипотезы.",
+        "axes": [
+          {
+            "axis": "technical_accuracy",
+            "score": 8,
+            "rationale": "Оценка подтверждена исходным ответом.",
+            "evidence": [
+              {
+                "answer_message_id": "10000000-0000-4000-8000-000000000003",
+                "quote": "добавил составной индекс"
+              }
+            ]
+          },
+          {
+            "axis": "answer_structure",
+            "score": 7,
+            "rationale": "Оценка подтверждена исходным ответом.",
+            "evidence": [
+              {
+                "answer_message_id": "10000000-0000-4000-8000-000000000003",
+                "quote": "добавил составной индекс"
+              }
+            ]
+          },
+          {
+            "axis": "depth",
+            "score": 6,
+            "rationale": "Оценка подтверждена исходным ответом.",
+            "evidence": [
+              {
+                "answer_message_id": "10000000-0000-4000-8000-000000000003",
+                "quote": "добавил составной индекс"
+              }
+            ]
+          }
+        ],
+        "skill_scores": [
+          {
+            "skill": "tech.postgresql",
+            "score": 8
+          }
+        ],
+        "next_steps": [
+          "Потренируйте сравнение планов запроса."
+        ],
+        "overall_score": 7.0,
+        "strengths": [
+          "Объяснил выбор составного индекса."
+        ],
+        "weaknesses": [
+          "Не показал влияние на запросы записи."
+        ]
+      },
+      "target_position": "Python backend developer",
+      "level": "junior"
+    }
+  },
+  {
+    "id": "practice-plan-output",
+    "operation": "buildPracticePlan",
+    "direction": "response",
+    "status": 200,
+    "valid": true,
+    "value": {
+      "summary": "Практика по оптимизации запросов.",
+      "exercises": [
+        {
+          "exercise_id": "10000000-0000-4000-8000-000000000006",
+          "topic": "PostgreSQL",
+          "goal": "Научиться читать план.",
+          "task": "Сравните оценку и фактическое число строк."
+        }
+      ],
+      "questions_for_interviewer": [
+        "Какие запросы определяют задержку в вашем сервисе?"
+      ]
+    }
+  },
+  {
+    "id": "targeted-drill",
+    "operation": "createDrill",
+    "direction": "request",
+    "media": "application/json",
+    "valid": true,
+    "value": {
+      "exercise_ids": [
+        "10000000-0000-4000-8000-000000000006"
+      ]
+    }
+  },
+  {
+    "id": "board-catalog",
+    "operation": "getCatalog",
+    "direction": "response",
+    "status": 200,
+    "valid": true,
+    "value": {
+      "version": "board-rub-v1",
+      "plans": [
+        {
+          "code": "free",
+          "kind": "trial",
+          "price_minor": 0,
+          "currency": "RUB",
+          "interview_credits": 1,
+          "renewal": null
+        },
+        {
+          "code": "pack_s",
+          "kind": "pack",
+          "price_minor": 49000,
+          "currency": "RUB",
+          "interview_credits": 3,
+          "renewal": null
+        },
+        {
+          "code": "pack_m",
+          "kind": "pack",
+          "price_minor": 89000,
+          "currency": "RUB",
+          "interview_credits": 7,
+          "renewal": null
+        },
+        {
+          "code": "pack_l",
+          "kind": "pack",
+          "price_minor": 159000,
+          "currency": "RUB",
+          "interview_credits": 15,
+          "renewal": null
+        },
+        {
+          "code": "unlimited_monthly",
+          "kind": "subscription",
+          "price_minor": 129000,
+          "currency": "RUB",
+          "interview_credits": null,
+          "renewal": "month"
+        }
+      ]
+    }
+  },
+  {
+    "id": "recommendation-query",
+    "operation": "recommendPlan",
+    "direction": "request",
+    "media": "application/json",
+    "valid": true,
+    "value": {
+      "planned_interviews": 5,
+      "allow_subscription": true
+    }
+  },
+  {
+    "id": "recommend-pack-m",
+    "operation": "recommendPlan",
+    "direction": "response",
+    "status": 200,
+    "valid": true,
+    "value": {
+      "catalog_version": "board-rub-v1",
+      "reason": "lowest_cost_pack",
+      "selections": [
+        {
+          "plan_code": "pack_m",
+          "quantity": 1
+        }
+      ],
+      "existing_interviews_used": 0,
+      "total_price_minor": 89000,
+      "currency": "RUB",
+      "unlimited_until": null
+    }
+  },
+  {
+    "id": "checkout-plan",
+    "operation": "createCheckout",
+    "direction": "request",
+    "media": "application/json",
+    "valid": true,
+    "value": {
+      "plan_code": "pack_m",
+      "catalog_version": "board-rub-v1"
+    }
+  },
+  {
+    "id": "checkout-rejects-price-from-client",
+    "operation": "createCheckout",
+    "direction": "request",
+    "media": "application/json",
+    "valid": false,
+    "value": {
+      "plan_code": "pack_m",
+      "catalog_version": "board-rub-v1",
+      "amount_minor": 1
+    }
+  },
+  {
+    "id": "checkout-hosted-page",
+    "operation": "createCheckout",
+    "direction": "response",
+    "status": 201,
+    "valid": true,
+    "value": {
+      "checkout_id": "10000000-0000-4000-8000-000000000008",
+      "plan_code": "pack_m",
+      "amount_minor": 89000,
+      "currency": "RUB",
+      "status": "pending",
+      "checkout_url": "https://pay.example/checkout/test",
+      "subscription_id": null
+    }
+  },
+  {
+    "id": "normalized-webhook-ack",
+    "operation": "receivePaymentWebhook",
+    "direction": "response",
+    "status": 200,
+    "valid": true,
+    "value": {
+      "accepted": true
+    }
+  },
+  {
+    "id": "payment-adapter-event",
+    "schema": "PaymentEvent",
+    "valid": true,
+    "value": {
+      "provider": "yookassa",
+      "event_id": "payment.succeeded:fixture-payment-123",
+      "type": "payment.succeeded",
+      "checkout_id": "10000000-0000-4000-8000-000000000008",
+      "amount_minor": 89000,
+      "currency": "RUB",
+      "period_end": null,
+      "occurred_at": "2026-12-09T12:00:00Z",
+      "provider_payment_id": "fixture-payment-123",
+      "subscription_id": null,
+      "provider_refund_id": null,
+      "period_start": null,
+      "refund_kind": null
+    }
+  },
+  {
+    "id": "login-token",
+    "operation": "signIn",
+    "direction": "response",
+    "status": 200,
+    "valid": true,
+    "value": {
+      "user_id": "10000000-0000-4000-8000-000000000009",
+      "email": "candidate@example.com",
+      "access_token": "fixture-only",
+      "token_type": "Bearer",
+      "expires_at": "2026-12-09T12:15:00Z"
+    }
+  },
+  {
+    "id": "job-failure",
+    "operation": "getJob",
+    "direction": "response",
+    "status": 200,
+    "valid": true,
+    "value": {
+      "job_id": "10000000-0000-4000-8000-000000000004",
+      "job_type": "advance_interview",
+      "status": "failed",
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "result": null,
+      "error": {
+        "code": "dependency_unavailable",
+        "message": "Зависимость недоступна.",
+        "trace_id": "test-trace"
+      }
+    }
+  },
+  {
+    "id": "payment-without-checkout",
+    "valid": false,
+    "value": {
+      "provider": "yookassa",
+      "event_id": "payment.succeeded:fixture-payment-123",
+      "type": "payment.succeeded",
+      "checkout_id": null,
+      "amount_minor": 89000,
+      "currency": "RUB",
+      "period_end": null,
+      "occurred_at": "2026-12-09T12:00:00Z",
+      "provider_payment_id": "fixture-payment-123",
+      "subscription_id": null,
+      "provider_refund_id": null,
+      "period_start": null,
+      "refund_kind": null
+    },
+    "schema": "PaymentEvent"
+  },
+  {
+    "id": "renewal-without-period",
+    "valid": false,
+    "value": {
+      "provider": "yookassa",
+      "event_id": "payment.succeeded:fixture-payment-123",
+      "type": "subscription.renewed",
+      "checkout_id": "10000000-0000-4000-8000-000000000008",
+      "amount_minor": 89000,
+      "currency": "RUB",
+      "period_end": null,
+      "occurred_at": "2026-12-09T12:00:00Z",
+      "provider_payment_id": "fixture-payment-123",
+      "subscription_id": "10000000-0000-4000-8000-000000000088",
+      "provider_refund_id": null,
+      "period_start": null,
+      "refund_kind": null
+    },
+    "schema": "PaymentEvent"
+  },
+  {
+    "id": "verified-partial-refund",
+    "valid": true,
+    "value": {
+      "provider": "yookassa",
+      "event_id": "payment.succeeded:fixture-payment-123",
+      "type": "payment.refunded",
+      "checkout_id": "10000000-0000-4000-8000-000000000008",
+      "amount_minor": 25000,
+      "currency": "RUB",
+      "period_end": null,
+      "occurred_at": "2026-12-09T12:00:00Z",
+      "provider_payment_id": "fixture-payment-123",
+      "subscription_id": null,
+      "provider_refund_id": "refund-1",
+      "period_start": null,
+      "refund_kind": "partial"
+    },
+    "schema": "PaymentEvent"
+  },
+  {
+    "id": "yookassa-payment-notice",
+    "valid": true,
+    "value": {
+      "type": "notification",
+      "event": "payment.succeeded",
+      "object": {
+        "id": "fixture-payment-123",
+        "status": "succeeded"
+      }
+    },
+    "operation": "receivePaymentWebhook",
+    "direction": "request"
+  },
+  {
+    "id": "context-recovery",
+    "valid": true,
+    "value": {
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "target_position": "Backend",
+      "level": "junior",
+      "mode": "standard",
+      "answer_limit_seconds": 120,
+      "status": "created",
+      "resume": null,
+      "portfolio": null,
+      "title": "Подготовка",
+      "created_at": "2026-12-10T09:00:00Z",
+      "updated_at": "2026-12-10T09:01:00Z",
+      "resume_job": {
+        "job_id": "10000000-0000-4000-8000-000000000004",
+        "status": "running"
+      },
+      "portfolio_job": null,
+      "resume_version_id": null
+    },
+    "operation": "getSession",
+    "direction": "response",
+    "status": 200
+  },
+  {
+    "id": "turn-failure-recovery",
+    "valid": true,
+    "value": {
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "revision": 6,
+      "status": "failed",
+      "question": null,
+      "turns": [],
+      "stages": [],
+      "progress_percent": 0,
+      "report_status": "not_requested",
+      "turn_job": {
+        "job_id": "10000000-0000-4000-8000-000000000004",
+        "status": "failed"
+      },
+      "transcription_job": null,
+      "report_job_id": null
+    },
+    "operation": "getInterview",
+    "direction": "response",
+    "status": 200
+  },
+  {
+    "id": "chat-history-with-evidence",
+    "valid": true,
+    "value": {
+      "messages": [
+        {
+          "message_id": "10000000-0000-4000-8000-000000000062",
+          "role": "assistant",
+          "content": "Вы назвали конкретное изменение.",
+          "evidence": [
+            {
+              "answer_message_id": "10000000-0000-4000-8000-000000000003",
+              "quote": "добавил составной индекс"
+            }
+          ]
+        }
+      ]
+    },
+    "operation": "getAnalystHistory",
+    "direction": "response",
+    "status": 200
+  },
+  {
+    "id": "coding-final-submission",
+    "valid": true,
+    "value": {
+      "task_id": "10000000-0000-4000-8000-000000000060",
+      "language": "python",
+      "source": "print(input())",
+      "mode": "submit"
+    },
+    "operation": "createCodingRun",
+    "direction": "request"
+  },
+  {
+    "id": "coding-final-rejects-stdin",
+    "valid": false,
+    "value": {
+      "task_id": "10000000-0000-4000-8000-000000000060",
+      "language": "python",
+      "source": "print(input())",
+      "mode": "submit",
+      "stdin": "1"
+    },
+    "operation": "createCodingRun",
+    "direction": "request"
+  },
+  {
+    "id": "coding-execute-snapshot",
+    "valid": true,
+    "value": {
+      "run_id": "10000000-0000-4000-8000-000000000063",
+      "task_version_id": "10000000-0000-4000-8000-000000000064",
+      "language": "python",
+      "source": "print(input())",
+      "mode": "submit"
+    },
+    "operation": "executeCodingRun",
+    "direction": "request"
+  },
+  {
+    "id": "coding-accepted",
+    "valid": true,
+    "value": {
+      "run_id": "10000000-0000-4000-8000-000000000063",
+      "status": "queued"
+    },
+    "operation": "createCodingRun",
+    "direction": "response",
+    "status": 202
+  },
+  {
+    "id": "coding-result",
+    "valid": true,
+    "value": {
+      "run_id": "10000000-0000-4000-8000-000000000063",
+      "task_id": "10000000-0000-4000-8000-000000000060",
+      "mode": "submit",
+      "status": "succeeded",
+      "result": {
+        "verdict": "passed",
+        "passed": 3,
+        "total": 3,
+        "stdout": null,
+        "stderr": null,
+        "wall_ms": 40
+      },
+      "error": null
+    },
+    "operation": "getCodingRun",
+    "direction": "response",
+    "status": 200
+  },
+  {
+    "id": "coding-submit-omits-test-output",
+    "valid": false,
+    "value": {
+      "run_id": "10000000-0000-4000-8000-000000000063",
+      "task_id": "10000000-0000-4000-8000-000000000060",
+      "mode": "submit",
+      "status": "succeeded",
+      "result": {
+        "verdict": "passed",
+        "passed": 3,
+        "total": 3,
+        "stdout": "unexpected output",
+        "stderr": null,
+        "wall_ms": 40
+      },
+      "error": null
+    },
+    "operation": "getCodingRun",
+    "direction": "response",
+    "status": 200
+  },
+  {
+    "id": "coding-isolated-result",
+    "valid": true,
+    "value": {
+      "verdict": "passed",
+      "passed": 3,
+      "total": 3,
+      "stdout": null,
+      "stderr": null,
+      "wall_ms": 40
+    },
+    "operation": "executeCodingRun",
+    "direction": "response",
+    "status": 200,
+    "paired_request": "coding-execute-snapshot"
+  },
+  {
+    "id": "coding-task",
+    "valid": true,
+    "value": {
+      "task_id": "10000000-0000-4000-8000-000000000060",
+      "statement": "Прочитайте и верните строку.",
+      "languages": [
+        {
+          "id": "python",
+          "starter_code": ""
+        }
+      ],
+      "examples": [
+        {
+          "stdin": "a",
+          "expected_stdout": "a"
+        }
+      ],
+      "deadline_at": "2026-12-10T09:15:00Z"
+    },
+    "operation": "getCodingTask",
+    "direction": "response",
+    "status": 200
+  },
+  {
+    "id": "coding-unavailable-at-cutoff",
+    "valid": true,
+    "value": {
+      "task_id": "10000000-0000-4000-8000-000000000060",
+      "run_id": "10000000-0000-4000-8000-000000000063",
+      "status": "unavailable",
+      "verdict": null,
+      "passed": null,
+      "total": null
+    },
+    "schema": "CodeEvidence"
+  },
+  {
+    "id": "coding-unavailable-has-no-verdict",
+    "valid": false,
+    "value": {
+      "task_id": "10000000-0000-4000-8000-000000000060",
+      "run_id": "10000000-0000-4000-8000-000000000063",
+      "status": "unavailable",
+      "verdict": "passed",
+      "passed": 3,
+      "total": 3
+    },
+    "schema": "CodeEvidence"
+  },
+  {
+    "id": "turn-with-code-evidence",
+    "valid": true,
+    "value": {
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "turn_id": "10000000-0000-4000-8000-000000000002",
+      "revision": 3,
+      "mode": "portfolio_defense",
+      "target_position": "Python backend developer",
+      "level": "junior",
+      "current_question": {
+        "question_id": "10000000-0000-4000-8000-000000000002",
+        "stage": "tech",
+        "topic": "PostgreSQL",
+        "prompt": "Как вы оптимизировали запрос?",
+        "source_ids": [
+          "10000000-0000-4000-8000-000000000005"
+        ],
+        "opened_at": "2026-12-09T12:00:00Z",
+        "deadline_at": "2026-12-09T12:02:00Z"
+      },
+      "history": [],
+      "resume": {
+        "skills": [
+          "Python",
+          "PostgreSQL"
+        ],
+        "experience_years": {
+          "PostgreSQL": 2
+        },
+        "suggested_questions": [
+          {
+            "stage": "tech",
+            "topic": "PostgreSQL",
+            "prompt": "Как проверили эффект индекса?"
+          }
+        ]
+      },
+      "evidence": [
+        {
+          "evidence_id": "10000000-0000-4000-8000-000000000005",
+          "source_url": "https://github.com/example/candidate-project",
+          "title": "Candidate project",
+          "excerpt": "Query performance and tenant isolation."
+        }
+      ],
+      "focus_topics": [],
+      "topics_remaining": 3,
+      "followups_remaining": 2,
+      "input_kind": "answer",
+      "answer": "Сравнил план выполнения запроса и добавил составной индекс по tenant_id и created_at.",
+      "code_evidence": {
+        "task_id": "10000000-0000-4000-8000-000000000060",
+        "run_id": "10000000-0000-4000-8000-000000000063",
+        "status": "verified",
+        "verdict": "passed",
+        "passed": 3,
+        "total": 3
+      }
+    },
+    "operation": "runStageTurn",
+    "direction": "request"
+  },
+  {
+    "id": "report-with-code-evidence",
+    "valid": true,
+    "value": {
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "target_position": "Python backend developer",
+      "level": "junior",
+      "mode": "portfolio_defense",
+      "turns": [
+        {
+          "question": {
+            "question_id": "10000000-0000-4000-8000-000000000002",
+            "stage": "tech",
+            "topic": "PostgreSQL",
+            "prompt": "Как вы оптимизировали запрос?",
+            "source_ids": [
+              "10000000-0000-4000-8000-000000000005"
+            ],
+            "opened_at": "2026-12-09T12:00:00Z",
+            "deadline_at": "2026-12-09T12:02:00Z"
+          },
+          "response_kind": "answer",
+          "answer_message_id": "10000000-0000-4000-8000-000000000003",
+          "answer": "Сравнил план выполнения запроса и добавил составной индекс по tenant_id и created_at.",
+          "score": 8,
+          "reason": "Объяснил порядок столбцов в индексе.",
+          "reaction": "Понятно."
+        }
+      ],
+      "evidence": [
+        {
+          "evidence_id": "10000000-0000-4000-8000-000000000005",
+          "source_url": "https://github.com/example/candidate-project",
+          "title": "Candidate project",
+          "excerpt": "Query performance and tenant isolation."
+        }
+      ],
+      "code_evidence": {
+        "task_id": "10000000-0000-4000-8000-000000000060",
+        "run_id": "10000000-0000-4000-8000-000000000063",
+        "status": "verified",
+        "verdict": "passed",
+        "passed": 3,
+        "total": 3
+      }
+    },
+    "operation": "buildReport",
+    "direction": "request"
+  },
+  {
+    "id": "report-publishes-code-evidence",
+    "valid": true,
+    "value": {
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "rubric_version": "rubric-v2.1",
+      "summary": "Кандидат описал изменение и проверку гипотезы.",
+      "axes": [
+        {
+          "axis": "technical_accuracy",
+          "score": 8,
+          "rationale": "Оценка подтверждена исходным ответом.",
+          "evidence": [
+            {
+              "answer_message_id": "10000000-0000-4000-8000-000000000003",
+              "quote": "добавил составной индекс"
+            }
+          ]
+        },
+        {
+          "axis": "answer_structure",
+          "score": 7,
+          "rationale": "Оценка подтверждена исходным ответом.",
+          "evidence": [
+            {
+              "answer_message_id": "10000000-0000-4000-8000-000000000003",
+              "quote": "добавил составной индекс"
+            }
+          ]
+        },
+        {
+          "axis": "depth",
+          "score": 6,
+          "rationale": "Оценка подтверждена исходным ответом.",
+          "evidence": [
+            {
+              "answer_message_id": "10000000-0000-4000-8000-000000000003",
+              "quote": "добавил составной индекс"
+            }
+          ]
+        }
+      ],
+      "skill_scores": [
+        {
+          "skill": "tech.postgresql",
+          "score": 8
+        }
+      ],
+      "next_steps": [
+        "Потренируйте сравнение планов запроса."
+      ],
+      "overall_score": 7.0,
+      "strengths": [
+        "Объяснил выбор составного индекса."
+      ],
+      "weaknesses": [
+        "Не показал влияние на запросы записи."
+      ],
+      "code_evidence": {
+        "task_id": "10000000-0000-4000-8000-000000000060",
+        "run_id": "10000000-0000-4000-8000-000000000063",
+        "status": "verified",
+        "verdict": "passed",
+        "passed": 3,
+        "total": 3
+      }
+    },
+    "operation": "buildReport",
+    "direction": "response",
+    "status": 200,
+    "paired_request": "report-with-code-evidence"
+  },
+  {
+    "id": "turn-timeout-rejects-score",
+    "operation": "runStageTurn",
+    "direction": "response",
+    "status": 200,
+    "valid": false,
+    "value": {
+      "decision": "follow_up",
+      "evaluation": {
+        "score": 8,
+        "reason": "Объяснил порядок столбцов в индексе."
+      },
+      "reaction": "Понятно.",
+      "next_question": {
+        "topic": "PostgreSQL",
+        "prompt": "Как проверили влияние на запись?",
+        "source_ids": [
+          "10000000-0000-4000-8000-000000000005"
+        ]
+      }
+    },
+    "paired_request": "turn-after-timeout"
+  },
+  {
+    "id": "turn-answer-needs-score",
+    "operation": "runStageTurn",
+    "direction": "response",
+    "status": 200,
+    "valid": false,
+    "value": {
+      "decision": "follow_up",
+      "evaluation": null,
+      "reaction": "Понятно.",
+      "next_question": {
+        "topic": "PostgreSQL",
+        "prompt": "Как проверили влияние на запись?",
+        "source_ids": [
+          "10000000-0000-4000-8000-000000000005"
+        ]
+      }
+    },
+    "paired_request": "turn-after-answer"
+  },
+  {
+    "id": "turn-rejects-unknown-question-source",
+    "operation": "runStageTurn",
+    "direction": "response",
+    "status": 200,
+    "valid": false,
+    "value": {
+      "decision": "follow_up",
+      "evaluation": {
+        "score": 8,
+        "reason": "Объяснил порядок столбцов в индексе."
+      },
+      "reaction": "Понятно.",
+      "next_question": {
+        "topic": "PostgreSQL",
+        "prompt": "Как проверили влияние на запись?",
+        "source_ids": [
+          "10000000-0000-4000-8000-000000000099"
+        ]
+      }
+    },
+    "paired_request": "turn-after-answer"
+  },
+  {
+    "id": "answer-without-followups",
+    "operation": "runStageTurn",
+    "direction": "request",
+    "media": "application/json",
+    "valid": true,
+    "value": {
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "turn_id": "10000000-0000-4000-8000-000000000002",
+      "revision": 3,
+      "mode": "portfolio_defense",
+      "target_position": "Python backend developer",
+      "level": "junior",
+      "current_question": {
+        "question_id": "10000000-0000-4000-8000-000000000002",
+        "stage": "tech",
+        "topic": "PostgreSQL",
+        "prompt": "Как вы оптимизировали запрос?",
+        "source_ids": [
+          "10000000-0000-4000-8000-000000000005"
+        ],
+        "opened_at": "2026-12-09T12:00:00Z",
+        "deadline_at": "2026-12-09T12:02:00Z"
+      },
+      "history": [],
+      "resume": {
+        "skills": [
+          "Python",
+          "PostgreSQL"
+        ],
+        "experience_years": {
+          "PostgreSQL": 2
+        },
+        "suggested_questions": [
+          {
+            "stage": "tech",
+            "topic": "PostgreSQL",
+            "prompt": "Как проверили эффект индекса?"
+          }
+        ]
+      },
+      "evidence": [
+        {
+          "evidence_id": "10000000-0000-4000-8000-000000000005",
+          "source_url": "https://github.com/example/candidate-project",
+          "title": "Candidate project",
+          "excerpt": "Query performance and tenant isolation."
+        }
+      ],
+      "focus_topics": [],
+      "topics_remaining": 3,
+      "followups_remaining": 0,
+      "input_kind": "answer",
+      "answer": "Сравнил план выполнения запроса и добавил составной индекс по tenant_id и created_at."
+    }
+  },
+  {
+    "id": "turn-rejects-exhausted-followups",
+    "operation": "runStageTurn",
+    "direction": "response",
+    "status": 200,
+    "valid": false,
+    "value": {
+      "decision": "follow_up",
+      "evaluation": {
+        "score": 8,
+        "reason": "Объяснил порядок столбцов в индексе."
+      },
+      "reaction": "Понятно.",
+      "next_question": {
+        "topic": "PostgreSQL",
+        "prompt": "Как проверили влияние на запись?",
+        "source_ids": [
+          "10000000-0000-4000-8000-000000000005"
+        ]
+      }
+    },
+    "paired_request": "answer-without-followups"
+  },
+  {
+    "id": "report-rejects-wrong-average",
+    "operation": "buildReport",
+    "direction": "response",
+    "status": 200,
+    "valid": false,
+    "value": {
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "rubric_version": "rubric-v2.1",
+      "summary": "Кандидат описал изменение и проверку гипотезы.",
+      "axes": [
+        {
+          "axis": "technical_accuracy",
+          "score": 8,
+          "rationale": "Оценка подтверждена исходным ответом.",
+          "evidence": [
+            {
+              "answer_message_id": "10000000-0000-4000-8000-000000000003",
+              "quote": "добавил составной индекс"
+            }
+          ]
+        },
+        {
+          "axis": "answer_structure",
+          "score": 7,
+          "rationale": "Оценка подтверждена исходным ответом.",
+          "evidence": [
+            {
+              "answer_message_id": "10000000-0000-4000-8000-000000000003",
+              "quote": "добавил составной индекс"
+            }
+          ]
+        },
+        {
+          "axis": "depth",
+          "score": 6,
+          "rationale": "Оценка подтверждена исходным ответом.",
+          "evidence": [
+            {
+              "answer_message_id": "10000000-0000-4000-8000-000000000003",
+              "quote": "добавил составной индекс"
+            }
+          ]
+        }
+      ],
+      "skill_scores": [
+        {
+          "skill": "tech.postgresql",
+          "score": 8
+        }
+      ],
+      "next_steps": [
+        "Потренируйте сравнение планов запроса."
+      ],
+      "overall_score": 10,
+      "strengths": [
+        "Объяснил выбор составного индекса."
+      ],
+      "weaknesses": [
+        "Не показал влияние на запросы записи."
+      ]
+    },
+    "paired_request": "analyst-input"
+  },
+  {
+    "id": "report-rejects-unsupported-quote",
+    "operation": "buildReport",
+    "direction": "response",
+    "status": 200,
+    "valid": false,
+    "value": {
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "rubric_version": "rubric-v2.1",
+      "summary": "Кандидат описал изменение и проверку гипотезы.",
+      "axes": [
+        {
+          "axis": "technical_accuracy",
+          "score": 8,
+          "rationale": "Оценка подтверждена исходным ответом.",
+          "evidence": [
+            {
+              "answer_message_id": "10000000-0000-4000-8000-000000000003",
+              "quote": "неподтверждённое утверждение"
+            }
+          ]
+        },
+        {
+          "axis": "answer_structure",
+          "score": 7,
+          "rationale": "Оценка подтверждена исходным ответом.",
+          "evidence": [
+            {
+              "answer_message_id": "10000000-0000-4000-8000-000000000003",
+              "quote": "добавил составной индекс"
+            }
+          ]
+        },
+        {
+          "axis": "depth",
+          "score": 6,
+          "rationale": "Оценка подтверждена исходным ответом.",
+          "evidence": [
+            {
+              "answer_message_id": "10000000-0000-4000-8000-000000000003",
+              "quote": "добавил составной индекс"
+            }
+          ]
+        }
+      ],
+      "skill_scores": [
+        {
+          "skill": "tech.postgresql",
+          "score": 8
+        }
+      ],
+      "next_steps": [
+        "Потренируйте сравнение планов запроса."
+      ],
+      "overall_score": 7.0,
+      "strengths": [
+        "Объяснил выбор составного индекса."
+      ],
+      "weaknesses": [
+        "Не показал влияние на запросы записи."
+      ]
+    },
+    "paired_request": "analyst-input"
+  },
+  {
+    "id": "chat-rejects-unsupported-quote",
+    "operation": "buildAnalystReply",
+    "direction": "response",
+    "status": 200,
+    "valid": false,
+    "value": {
+      "answer": "Вы назвали конкретное изменение.",
+      "evidence": [
+        {
+          "answer_message_id": "10000000-0000-4000-8000-000000000003",
+          "quote": "неподтверждённое утверждение"
+        }
+      ]
+    },
+    "paired_request": "analyst-chat-input"
+  },
+  {
+    "id": "checkout-consent-required",
+    "operation": "createCheckout",
+    "direction": "request",
+    "valid": false,
+    "value": {
+      "plan_code": "unlimited_monthly",
+      "catalog_version": "board-rub-v1"
+    }
+  },
+  {
+    "id": "checkout-consent-given",
+    "operation": "createCheckout",
+    "direction": "request",
+    "valid": true,
+    "value": {
+      "plan_code": "unlimited_monthly",
+      "catalog_version": "board-rub-v1",
+      "accept_recurring": true
+    }
+  },
+  {
+    "id": "coding-runner-blocks-hidden-output",
+    "valid": false,
+    "value": {
+      "verdict": "passed",
+      "passed": 3,
+      "total": 3,
+      "stdout": null,
+      "stderr": "скрытый вывод",
+      "wall_ms": 40
+    },
+    "operation": "executeCodingRun",
+    "direction": "response",
+    "status": 200,
+    "paired_request": "coding-execute-snapshot"
+  },
+  {
+    "id": "coding-runner-rejects-impossible-count",
+    "valid": false,
+    "value": {
+      "verdict": "passed",
+      "passed": 4,
+      "total": 3,
+      "stdout": null,
+      "stderr": null,
+      "wall_ms": 40
+    },
+    "operation": "executeCodingRun",
+    "direction": "response",
+    "status": 200,
+    "paired_request": "coding-execute-snapshot"
+  },
+  {
+    "id": "signIn-credentials",
+    "operation": "signIn",
+    "direction": "request",
+    "valid": true,
+    "value": {
+      "email": "candidate@example.com",
+      "password": "fixture-only"
+    }
+  },
+  {
+    "id": "signUp-credentials",
+    "operation": "signUp",
+    "direction": "request",
+    "valid": true,
+    "value": {
+      "email": "candidate@example.com",
+      "password": "fixture-only"
+    }
+  },
+  {
+    "id": "signUp-token",
+    "operation": "signUp",
+    "direction": "response",
+    "valid": true,
+    "value": {
+      "user_id": "10000000-0000-4000-8000-000000000009",
+      "email": "candidate@example.com",
+      "access_token": "fixture-only",
+      "token_type": "Bearer",
+      "expires_at": "2026-12-09T12:15:00Z"
+    },
+    "status": 201
+  },
+  {
+    "id": "refreshToken-token",
+    "operation": "refreshToken",
+    "direction": "response",
+    "valid": true,
+    "value": {
+      "user_id": "10000000-0000-4000-8000-000000000009",
+      "email": "candidate@example.com",
+      "access_token": "fixture-only",
+      "token_type": "Bearer",
+      "expires_at": "2026-12-09T12:15:00Z"
+    },
+    "status": 200
+  },
+  {
+    "id": "session-created",
+    "operation": "createSession",
+    "direction": "response",
+    "valid": true,
+    "value": {
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "target_position": "Python backend developer",
+      "level": "junior",
+      "mode": "portfolio_defense",
+      "answer_limit_seconds": 120,
+      "status": "created",
+      "resume": null,
+      "portfolio": null,
+      "title": "Практика по backend",
+      "created_at": "2026-12-10T09:00:00Z",
+      "updated_at": "2026-12-10T09:01:00Z",
+      "resume_job": null,
+      "portfolio_job": null,
+      "resume_version_id": null
+    },
+    "status": 201
+  },
+  {
+    "id": "session-list",
+    "operation": "listSessions",
+    "direction": "response",
+    "valid": true,
+    "value": {
+      "items": [
+        {
+          "session_id": "10000000-0000-4000-8000-000000000001",
+          "target_position": "Python backend developer",
+          "level": "junior",
+          "mode": "portfolio_defense",
+          "answer_limit_seconds": 120,
+          "status": "created",
+          "resume": null,
+          "portfolio": null,
+          "title": "Практика по backend",
+          "created_at": "2026-12-10T09:00:00Z",
+          "updated_at": "2026-12-10T09:01:00Z",
+          "resume_job": null,
+          "portfolio_job": null,
+          "resume_version_id": null
+        }
+      ],
+      "next_cursor": null
+    },
+    "status": 200
+  },
+  {
+    "id": "drill-created",
+    "operation": "createDrill",
+    "direction": "response",
+    "valid": true,
+    "value": {
+      "session_id": "10000000-0000-4000-8000-000000000022",
+      "target_position": "Python backend developer",
+      "level": "junior",
+      "mode": "targeted_drill",
+      "answer_limit_seconds": 120,
+      "status": "created",
+      "resume": null,
+      "portfolio": null,
+      "title": "Практика по backend",
+      "created_at": "2026-12-10T09:00:00Z",
+      "updated_at": "2026-12-10T09:01:00Z",
+      "resume_job": null,
+      "portfolio_job": null,
+      "resume_version_id": null
+    },
+    "status": 201
+  },
+  {
+    "id": "candidate-pdf",
+    "operation": "uploadResume",
+    "direction": "request",
+    "valid": true,
+    "value": {
+      "file": "<PDF bytes>",
+      "retain_text": true
+    },
+    "media": "multipart/form-data"
+  },
+  {
+    "id": "candidate-audio",
+    "operation": "requestTranscription",
+    "direction": "request",
+    "valid": true,
+    "value": {
+      "file": "<audio bytes>",
+      "question_id": "10000000-0000-4000-8000-000000000002"
+    },
+    "media": "multipart/form-data"
+  },
+  {
+    "id": "candidate-portfolio",
+    "operation": "analyzePortfolio",
+    "direction": "request",
+    "valid": true,
+    "value": {
+      "repository_urls": [
+        "https://github.com/example/candidate-project"
+      ],
+      "consent": true
+    }
+  },
+  {
+    "id": "uploadResume-queued",
+    "operation": "uploadResume",
+    "direction": "response",
+    "valid": true,
+    "value": {
+      "job_id": "10000000-0000-4000-8000-000000000030",
+      "job_type": "parse_resume",
+      "status": "queued",
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "result": null,
+      "error": null
+    },
+    "status": 202
+  },
+  {
+    "id": "analyzePortfolio-queued",
+    "operation": "analyzePortfolio",
+    "direction": "response",
+    "valid": true,
+    "value": {
+      "job_id": "10000000-0000-4000-8000-000000000031",
+      "job_type": "analyze_portfolio",
+      "status": "queued",
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "result": null,
+      "error": null
+    },
+    "status": 202
+  },
+  {
+    "id": "startInterview-queued",
+    "operation": "startInterview",
+    "direction": "response",
+    "valid": true,
+    "value": {
+      "job_id": "10000000-0000-4000-8000-000000000032",
+      "job_type": "start_interview",
+      "status": "queued",
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "result": null,
+      "error": null
+    },
+    "status": 202
+  },
+  {
+    "id": "requestTranscription-queued",
+    "operation": "requestTranscription",
+    "direction": "response",
+    "valid": true,
+    "value": {
+      "job_id": "10000000-0000-4000-8000-000000000033",
+      "job_type": "transcribe",
+      "status": "queued",
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "result": null,
+      "error": null
+    },
+    "status": 202
+  },
+  {
+    "id": "getReport-queued",
+    "operation": "getReport",
+    "direction": "response",
+    "valid": true,
+    "value": {
+      "job_id": "10000000-0000-4000-8000-000000000034",
+      "job_type": "finalize_report",
+      "status": "queued",
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "result": null,
+      "error": null
+    },
+    "status": 202
+  },
+  {
+    "id": "retryReport-queued",
+    "operation": "retryReport",
+    "direction": "response",
+    "valid": true,
+    "value": {
+      "job_id": "10000000-0000-4000-8000-000000000035",
+      "job_type": "finalize_report",
+      "status": "queued",
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "result": null,
+      "error": null
+    },
+    "status": 202
+  },
+  {
+    "id": "requestPracticePlan-queued",
+    "operation": "requestPracticePlan",
+    "direction": "response",
+    "valid": true,
+    "value": {
+      "job_id": "10000000-0000-4000-8000-000000000036",
+      "job_type": "make_practice_plan",
+      "status": "queued",
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "result": null,
+      "error": null
+    },
+    "status": 202
+  },
+  {
+    "id": "getPracticePlan-queued",
+    "operation": "getPracticePlan",
+    "direction": "response",
+    "valid": true,
+    "value": {
+      "job_id": "10000000-0000-4000-8000-000000000037",
+      "job_type": "make_practice_plan",
+      "status": "queued",
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "result": null,
+      "error": null
+    },
+    "status": 202
+  },
+  {
+    "id": "interview-cancelled",
+    "operation": "cancelInterview",
+    "direction": "response",
+    "valid": true,
+    "value": {
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "revision": 6,
+      "status": "cancelled",
+      "question": null,
+      "turns": [],
+      "stages": [
+        {
+          "stage": "hr",
+          "topics_done": 3,
+          "topics_total": 3,
+          "status": "done"
+        },
+        {
+          "stage": "tech",
+          "topics_done": 0,
+          "topics_total": 4,
+          "status": "current"
+        },
+        {
+          "stage": "manager",
+          "topics_done": 0,
+          "topics_total": 3,
+          "status": "upcoming"
+        }
+      ],
+      "progress_percent": 30,
+      "report_status": "not_requested",
+      "turn_job": null,
+      "transcription_job": null,
+      "report_job_id": null
+    },
+    "status": 200
+  },
+  {
+    "id": "report-ready",
+    "operation": "getReport",
+    "direction": "response",
+    "valid": true,
+    "value": {
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "rubric_version": "rubric-v2.1",
+      "summary": "Кандидат описал изменение и проверку гипотезы.",
+      "axes": [
+        {
+          "axis": "technical_accuracy",
+          "score": 8,
+          "rationale": "Оценка подтверждена исходным ответом.",
+          "evidence": [
+            {
+              "answer_message_id": "10000000-0000-4000-8000-000000000003",
+              "quote": "добавил составной индекс"
+            }
+          ]
+        },
+        {
+          "axis": "answer_structure",
+          "score": 7,
+          "rationale": "Оценка подтверждена исходным ответом.",
+          "evidence": [
+            {
+              "answer_message_id": "10000000-0000-4000-8000-000000000003",
+              "quote": "добавил составной индекс"
+            }
+          ]
+        },
+        {
+          "axis": "depth",
+          "score": 6,
+          "rationale": "Оценка подтверждена исходным ответом.",
+          "evidence": [
+            {
+              "answer_message_id": "10000000-0000-4000-8000-000000000003",
+              "quote": "добавил составной индекс"
+            }
+          ]
+        }
+      ],
+      "skill_scores": [
+        {
+          "skill": "tech.postgresql",
+          "score": 8
+        }
+      ],
+      "next_steps": [
+        "Потренируйте сравнение планов запроса."
+      ],
+      "overall_score": 7.0,
+      "strengths": [
+        "Объяснил выбор составного индекса."
+      ],
+      "weaknesses": [
+        "Не показал влияние на запросы записи."
+      ]
+    },
+    "status": 200
+  },
+  {
+    "id": "chat-question",
+    "operation": "askAnalyst",
+    "direction": "request",
+    "valid": true,
+    "value": {
+      "question": "Почему балл 8?"
+    }
+  },
+  {
+    "id": "chat-reply",
+    "operation": "askAnalyst",
+    "direction": "response",
+    "valid": true,
+    "value": {
+      "message_id": "10000000-0000-4000-8000-000000000062",
+      "answer": "Вы назвали конкретное изменение.",
+      "evidence": [
+        {
+          "answer_message_id": "10000000-0000-4000-8000-000000000003",
+          "quote": "добавил составной индекс"
+        }
+      ]
+    },
+    "status": 200
+  },
+  {
+    "id": "plan-ready",
+    "operation": "getPracticePlan",
+    "direction": "response",
+    "valid": true,
+    "value": {
+      "plan_id": "10000000-0000-4000-8000-000000000015",
+      "session_id": "10000000-0000-4000-8000-000000000001",
+      "plan": {
+        "summary": "Практика по оптимизации запросов.",
+        "exercises": [
+          {
+            "exercise_id": "10000000-0000-4000-8000-000000000006",
+            "topic": "PostgreSQL",
+            "goal": "Научиться читать план.",
+            "task": "Сравните оценку и фактическое число строк."
+          }
+        ],
+        "questions_for_interviewer": [
+          "Какие запросы определяют задержку в вашем сервисе?"
+        ]
+      }
+    },
+    "status": 200
+  },
+  {
+    "id": "free-attempt",
+    "operation": "getEntitlements",
+    "direction": "response",
+    "valid": true,
+    "value": {
+      "free_available": true,
+      "available_pack_credits": 0,
+      "pending_reservations": 0,
+      "unlimited_until": null,
+      "subscription_id": null
+    },
+    "status": 200
+  },
+  {
+    "id": "checkout-paid",
+    "operation": "getCheckout",
+    "direction": "response",
+    "valid": true,
+    "value": {
+      "checkout_id": "10000000-0000-4000-8000-000000000008",
+      "plan_code": "pack_m",
+      "amount_minor": 89000,
+      "currency": "RUB",
+      "status": "paid",
+      "checkout_url": null,
+      "subscription_id": null
+    },
+    "status": 200
+  },
+  {
+    "id": "cancelled-subscription",
+    "operation": "cancelSubscription",
+    "direction": "response",
+    "valid": true,
+    "value": {
+      "subscription_id": "10000000-0000-4000-8000-000000000018",
+      "status": "cancel_at_period_end",
+      "active_until": "2027-01-01T00:00:00Z"
+    },
+    "status": 200
+  },
+  {
+    "id": "answer-complete",
+    "operation": "runStageTurn",
+    "direction": "response",
+    "valid": true,
+    "value": {
+      "decision": "finish_stage",
+      "evaluation": {
+        "score": 8,
+        "reason": "Объяснил порядок столбцов в индексе."
+      },
+      "reaction": null,
+      "next_question": null
+    },
+    "paired_request": "answer-without-followups",
+    "status": 200
+  },
+  {
+    "id": "error-invalid_webhook",
+    "schema": "Error",
+    "status": 400,
+    "valid": true,
+    "value": {
+      "code": "invalid_webhook",
+      "message": "invalid webhook",
+      "trace_id": "test-trace"
+    }
+  },
+  {
+    "id": "error-unauthenticated",
+    "schema": "Error",
+    "status": 401,
+    "valid": true,
+    "value": {
+      "code": "unauthenticated",
+      "message": "unauthenticated",
+      "trace_id": "test-trace"
+    }
+  },
+  {
+    "id": "error-not_found",
+    "schema": "Error",
+    "status": 404,
+    "valid": true,
+    "value": {
+      "code": "not_found",
+      "message": "not found",
+      "trace_id": "test-trace"
+    }
+  },
+  {
+    "id": "error-conflict",
+    "schema": "Error",
+    "status": 409,
+    "valid": true,
+    "value": {
+      "code": "conflict",
+      "message": "conflict",
+      "trace_id": "test-trace"
+    }
+  },
+  {
+    "id": "error-too_large",
+    "schema": "Error",
+    "status": 413,
+    "valid": true,
+    "value": {
+      "code": "too_large",
+      "message": "too large",
+      "trace_id": "test-trace"
+    }
+  },
+  {
+    "id": "error-invalid_request",
+    "schema": "Error",
+    "status": 422,
+    "valid": true,
+    "value": {
+      "code": "invalid_request",
+      "message": "invalid request",
+      "trace_id": "test-trace"
+    }
+  },
+  {
+    "id": "error-rate_limited",
+    "schema": "Error",
+    "status": 429,
+    "valid": true,
+    "value": {
+      "code": "rate_limited",
+      "message": "rate limited",
+      "trace_id": "test-trace"
+    }
+  },
+  {
+    "id": "error-dependency_unavailable",
+    "schema": "Error",
+    "status": 503,
+    "valid": true,
+    "value": {
+      "code": "dependency_unavailable",
+      "message": "dependency unavailable",
+      "trace_id": "test-trace"
+    }
+  }
+]

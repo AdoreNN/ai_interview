@@ -1,4 +1,6 @@
-from fastapi import FastAPI, HTTPException, UploadFile, status
+from fastapi import Depends, FastAPI, HTTPException, UploadFile, status
+
+from grillo_service_auth import require_service
 
 from .config import get_settings
 from .schemas import ParseResumeResponse
@@ -14,7 +16,7 @@ async def health() -> dict:
     return {"status": "ok", "agent": "pdf_parser_agent"}
 
 
-@app.post("/v1/parse", response_model=ParseResumeResponse)
+@app.post("/v1/parse", response_model=ParseResumeResponse, dependencies=[Depends(require_service("context"))])
 async def parse(file: UploadFile) -> ParseResumeResponse:
     if file.content_type != "application/pdf":
         raise HTTPException(status_code=422, detail="Ожидается PDF-файл")

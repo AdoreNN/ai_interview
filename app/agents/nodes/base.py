@@ -1,13 +1,15 @@
 import logging
 import re
+from collections.abc import Callable
 from typing import Any
+
 from langchain_core.exceptions import OutputParserException
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from pydantic import BaseModel, ValidationError
+
 from app.agents.llm import get_llm
 from app.agents.routing import STAGES
 from app.agents.schemas.outputs import StageEval
-from collections.abc import Callable
 from app.agents.state import InterviewState
 
 logger = logging.getLogger(__name__)
@@ -41,22 +43,26 @@ def _to_lc_messages(state: InterviewState, system_prompt: str) -> list[BaseMessa
     return result
 
 # вызов ллмки
-def _invoke_structured(schema: type[BaseModel], messages: list[BaseMessage], is_valid: Callable[[Any], bool] = lambda _: True) -> Any:
+def _invoke_structured(
+    schema: type[BaseModel],
+    messages: list[BaseMessage],
+    is_valid: Callable[[Any], bool] = lambda _: True,
+    *,
+    retry_hint: str = RETRY_HINT,
+) -> Any:
     llm = get_llm().with_structured_output(schema)
     last_error: Exception | None = None
     attempt_messages = list(messages)
     for attempt in range(MAX_RETRIES + 1):
         try:
             result = llm.invoke(attempt_messages)
-            if result is not None and is_valid(result):
+            if isinstance(result, schema) and is_valid(result):
                 return result
-            logger.warning("Rejected LLM output (attempt %s): %s", attempt + 1, result)
-            # без подсказки модель повторяет ту же ошибку на всех попытках
-            attempt_messages = [*messages, HumanMessage(content=RETRY_HINT)]
+            logger.warning("Rejected LLM output (attempt %s)", attempt + 1)
         except (ValidationError, OutputParserException) as e:
             last_error = e
-            logger.warning("Invalid LLM output (attempt %s): %s", attempt + 1, e)
-            attempt_messages = [*messages, HumanMessage(content=RETRY_HINT)]
+            logger.warning("Invalid LLM output (attempt %s): %s", attempt + 1, type(e).__name__)
+        attempt_messages = [*messages, HumanMessage(content=retry_hint)]
     raise LLMOutputError(f"LLM не вернула валидный {schema.__name__}") from last_error
 
 

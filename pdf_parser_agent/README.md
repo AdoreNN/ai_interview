@@ -24,6 +24,7 @@
 
 ```bash
 uv sync --locked
+export SERVICE_JWT_SECRET=test-secret-for-internal-services-only
 export LLM_MODE=stub
 uv run uvicorn pdf_parser_agent.app.main:app --reload --port 8001
 ```
@@ -48,6 +49,7 @@ docker run --rm -p 8001:8000 --env-file .env pdf_parser_agent
 
 | Переменная            | Обязательна | По умолчанию        | Назначение                                   |
 |------------------------|:-----------:|----------------------|-----------------------------------------------|
+| `SERVICE_JWT_SECRET` | да | — | Общий с backend ключ для JWT с `aud=context` |
 | `LLM_MODE`            | нет         | `gigachat`           | `stub` или реальный `gigachat`                |
 | `GIGACHAT_CREDENTIALS`| для GigaChat| —                    | ключ авторизации GigaChat                     |
 | `GIGACHAT_SCOPE`       | нет         | `GIGACHAT_API_PERS`  | scope доступа GigaChat                        |
@@ -81,7 +83,8 @@ readiness-проверки оркестратора.
 файлом (PDF) в поле **`file`**; JSON-body этот эндпоинт не принимает.
 
 ```bash
-curl -X POST localhost:8001/v1/parse -F "file=@resume.pdf;type=application/pdf"
+auth=$(uv run python -c 'from grillo_service_auth import service_headers; print(service_headers("context")["Authorization"])')
+curl -H "Authorization: $auth" localhost:8001/v1/parse -F "file=@resume.pdf;type=application/pdf"
 ```
 
 Тело ответа (`200 OK`):

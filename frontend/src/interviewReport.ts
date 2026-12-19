@@ -1,13 +1,20 @@
 import type { Content, TDocumentDefinitions } from "pdfmake/interfaces";
 import type { InterviewResponse, InterviewSession } from "./types";
+import type { AxisResult, Report } from "./api-v2.generated";
 
-export async function downloadInterviewReport(session: InterviewSession, interview: InterviewResponse) {
+export const reportAxisLabels: Record<AxisResult["axis"], string> = {
+  technical_accuracy: "Техническая корректность",
+  answer_structure: "Структура ответа",
+  depth: "Глубина ответа",
+};
+
+export async function downloadInterviewReport(session: InterviewSession, interview: InterviewResponse, report?: Report) {
   const feedback = interview.final_feedback;
-  if (!feedback) throw new Error("Результаты интервью недоступны");
+  if (!feedback && !report) throw new Error("Результаты интервью недоступны");
 
-  const analyst = feedback.analyst;
-  const scores = Object.entries(feedback.skill_averages ?? {});
-  const average = analyst?.stats.overall_score ?? (scores.length
+  const analyst = feedback?.analyst;
+  const scores = report ? report.skill_scores.map(({ skill, score }) => [skill, score] as const) : Object.entries(feedback?.skill_averages ?? {});
+  const average = report ? report.overall_score : analyst?.stats.overall_score ?? (scores.length
     ? scores.reduce((sum, [, score]) => sum + score, 0) / scores.length
     : null);
   const date = new Date(session.created_at).toLocaleDateString("ru-RU");
@@ -15,17 +22,28 @@ export async function downloadInterviewReport(session: InterviewSession, intervi
     { text: "grillo", fontSize: 13, bold: true, color: "#45611d", margin: [0, 0, 0, 12] },
     { text: "Результаты интервью", style: "title" },
     { text: session.target_position, fontSize: 16, bold: true },
-    { text: `${session.experience_level.toUpperCase()}  ·  ${date}`, color: "#58616c", margin: [0, 4, 0, 20] },
+    { text: `${session.level.toUpperCase()}  ·  ${date}`, color: "#58616c", margin: [0, 4, 0, 20] },
     { text: `Общая оценка: ${average === null ? "нет оценки" : `${average.toFixed(1)} / 10`}`, style: "score" },
   ];
 
   if (analyst?.stats.overall_band_label) {
     content.push({ text: analyst.stats.overall_band_label, color: "#58616c" });
   }
-  if (analyst?.feedback.summary) {
-    content.push({ text: "Заключение аналитика", style: "heading" }, { text: analyst.feedback.summary });
+  const summary = report?.summary ?? analyst?.feedback.summary;
+  if (summary) {
+    content.push({ text: "Заключение аналитика", style: "heading" }, { text: summary });
   } else {
     content.push({ text: "Подробный разбор аналитика недоступен.", color: "#58616c" });
+  }
+  if (report) {
+    content.push({ text: "Оценки по трём осям", style: "heading" });
+    for (const axis of report.axes) {
+      content.push({ text: `${reportAxisLabels[axis.axis]} — ${axis.score === null ? "Недостаточно данных" : `${axis.score} / 10`}`, bold: true, margin: [0, 8, 0, 3] });
+      content.push({ text: axis.rationale });
+      for (const evidence of axis.evidence) {
+        content.push({ text: `«${evidence.quote}»`, italics: true, color: "#58616c", margin: [8, 4, 0, 0] });
+      }
+    }
   }
   if (scores.length) {
     content.push({ text: "Оценки по темам", style: "heading" }, {
@@ -42,9 +60,9 @@ export async function downloadInterviewReport(session: InterviewSession, intervi
   }
 
   const sections: [string, string[]][] = [
-    ["Сильные стороны", analyst?.feedback.strengths ?? []],
-    ["Точки роста", analyst?.feedback.weaknesses ?? feedback.weaknesses ?? []],
-    ["Рекомендации", analyst?.feedback.recommendations ?? []],
+    ["Сильные стороны", report?.strengths ?? analyst?.feedback.strengths ?? []],
+    ["Точки роста", report?.weaknesses ?? analyst?.feedback.weaknesses ?? feedback?.weaknesses ?? []],
+    ["Рекомендации", report?.next_steps ?? analyst?.feedback.recommendations ?? []],
   ];
   for (const [heading, items] of sections) {
     if (items.length) {

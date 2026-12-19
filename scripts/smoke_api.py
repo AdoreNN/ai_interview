@@ -120,6 +120,7 @@ def main() -> None:
         if turn["status"] == "completed":
             break
     assert turn["status"] == "completed" and turn["final_feedback"]
+    assert turn["final_feedback"].get("analyst"), "Backend did not receive an analyst report"
 
 
 if __name__ == "__main__":

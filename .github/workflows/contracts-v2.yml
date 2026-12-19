@@ -1,0 +1,45 @@
+name: Contracts v2
+
+on:
+  pull_request:
+  push:
+    branches: [integration, develop, main]
+
+permissions:
+  contents: read
+
+jobs:
+  mvp-compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.15"
+          python-version: "3.12"
+      - run: sh scripts/verify_migrations.sh
+      - run: sh scripts/verify_tests.sh
+
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.15"
+          python-version: "3.12"
+      - run: uv run --project contracts/v2 --locked python contracts/v2/verify.py
+      - run: uv run --project contracts/v2 --locked pytest -q contracts/v2
+      - name: Smoke test the HTTP server
+        run: |
+          contracts/v2/.venv/bin/uvicorn mock:app --app-dir contracts/v2 --host 127.0.0.1 --port 8010 &
+          pid=$!
+          trap 'kill "$pid"' EXIT
+          curl --retry 5 --retry-connrefused --max-time 5 -fsS http://127.0.0.1:8010/api/v2/billing/catalog > /dev/null
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm ci && npm run build && npm run verify
+        working-directory: frontend

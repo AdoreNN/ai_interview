@@ -1,28 +1,16 @@
-export type ExperienceLevel = "intern" | "junior" | "middle" | "senior";
-export type SessionStatus = "created" | "in_progress" | "completed";
+import type { Interview, Session } from "./api-v2.generated";
 
-export interface AuthResponse {
-  id: string;
-  email: string;
-  access_token: string;
-  token_type: string;
-}
-
-export interface InterviewSession {
-  id: string;
-  title: string;
-  target_position: string;
-  experience_level: ExperienceLevel;
-  status: SessionStatus;
-  has_resume: boolean;
-  interview_started: boolean;
-  created_at: string;
-  updated_at: string;
-}
+export type ExperienceLevel = Session["level"];
+export type SessionStatus = Session["status"];
+export type InterviewSession = Pick<Session,
+  "session_id" | "created_at" | "title" | "target_position" | "level" | "status" | "mode" | "answer_limit_seconds"
+> & { has_resume: boolean; portfolio?: Session["portfolio"]; context?: Pick<Session, "resume_job" | "portfolio_job"> };
 
 export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
+  answerId?: string | null;
+  audioKey?: string;
 }
 
 export interface Evaluation {
@@ -60,7 +48,9 @@ export interface InterviewProgress {
   stages: StageProgress[];
 }
 
-export interface InterviewResponse {
+export interface InterviewResponse extends Partial<Pick<Interview,
+  "question" | "turn_job" | "transcription_job" | "report_status" | "report_job_id"
+>> {
   tts_enabled?: boolean;
   stt_enabled?: boolean;
   status: SessionStatus;
@@ -74,14 +64,4 @@ export interface InterviewResponse {
   messages: ChatMessage[];
   // нет в демо-режиме: там прогресс считается на фронте
   progress?: InterviewProgress;
-}
-
-export interface ResumeResult {
-  parsed_resume: {
-    resume_topics: string[];
-    resume_experience: Record<string, number>;
-    target_position: string | null;
-    experience_level: ExperienceLevel | null;
-  };
-  questions: Array<{ topic: string; question: string; target_agent: string }>;
 }

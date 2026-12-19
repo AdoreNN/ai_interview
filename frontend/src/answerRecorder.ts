@@ -9,27 +9,32 @@ export function useAnswerRecorder(
   onText: (text: string) => void,
   onError: (error: unknown) => void,
   preferences: Preferences,
+  questionId?: string,
+  deadline?: string,
 ) {
   const [state, setState] = useState<State>("idle");
   const recorder = useRef<MediaRecorder | null>(null);
   const pending = useRef<AbortController | null>(null);
   const timer = useRef<number | null>(null);
-  const disposed = useRef(false);
+  const generation = useRef(0);
 
   useEffect(() => {
-    disposed.current = false;
+    setState("idle");
     return () => {
-      disposed.current = true;
+      generation.current += 1;
       pending.current?.abort();
+      pending.current = null;
       if (timer.current !== null) window.clearTimeout(timer.current);
+      timer.current = null;
       const current = recorder.current;
+      recorder.current = null;
       if (current) {
         current.onstop = null;
         if (current.state !== "inactive") current.stop();
         current.stream.getTracks().forEach(track => track.stop());
       }
     };
-  }, []);
+  }, [questionId]);
 
   function stop() {
     if (recorder.current?.state === "recording") recorder.current.stop();
@@ -43,10 +48,12 @@ export function useAnswerRecorder(
     }
 
     setState("requesting");
+    const started = generation.current;
+    const active = () => generation.current === started;
     let stream: MediaStream | undefined;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: microphoneConstraints(preferences) });
-      if (disposed.current) {
+      if (!active()) {
         stream.getTracks().forEach(track => track.stop());
         return;
       }
@@ -69,7 +76,7 @@ export function useAnswerRecorder(
         timer.current = null;
         current.stream.getTracks().forEach(track => track.stop());
         recorder.current = null;
-        if (disposed.current) return;
+        if (!active()) return;
         if (failed || !chunks.length) {
           if (!failed) onError(new Error("Запись пуста"));
           setState("idle");
@@ -80,20 +87,21 @@ export function useAnswerRecorder(
         setState("transcribing");
         try {
           const text = await transcribe(new Blob(chunks, { type: current.mimeType || "audio/webm" }), controller.signal);
-          if (!controller.signal.aborted) onText(text);
+          if (active() && !controller.signal.aborted) onText(text);
         } catch (error) {
-          if (!controller.signal.aborted) onError(error);
+          if (active() && !controller.signal.aborted) onError(error);
         } finally {
-          if (!controller.signal.aborted) setState("idle");
-          pending.current = null;
+          if (active() && !controller.signal.aborted) setState("idle");
+          if (pending.current === controller) pending.current = null;
         }
       };
       current.start();
       setState("recording");
-      timer.current = window.setTimeout(stop, 115_000);
+      const duration = deadline ? Math.min(115_000, Math.max(0, Date.parse(deadline) - Date.now())) : 115_000;
+      timer.current = window.setTimeout(stop, duration);
     } catch (error) {
       stream?.getTracks().forEach(track => track.stop());
-      if (!disposed.current) {
+      if (active()) {
         setState("idle");
         onError(microphoneError(error));
       }

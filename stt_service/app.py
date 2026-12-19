@@ -15,7 +15,7 @@ from transformers import AutoModel
 MODEL = "ai-sage/GigaAM-Multilingual-v2"
 REVISION = "c21483b5e185ff32f6fb2e2c801f92f4e7fbfee8"
 TOKEN = os.environ.get("STT_TOKEN", "")
-MAX_BYTES = 5_000_000
+MAX_BYTES = 10_000_000
 MAX_SECONDS = 120
 SAMPLE_RATE = 16000
 Language = Literal["auto", "ru", "ru-en", "en"]

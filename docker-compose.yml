@@ -32,13 +32,13 @@ services:
       - grillo
 
   backend:
-    build:
+    build: &backend_build
       context: .
       dockerfile: Dockerfile
     environment:
-      APP_ENV: ${APP_ENV:-development}
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-grillo}:${POSTGRES_PASSWORD:-grillo}@db:5432/${POSTGRES_DB:-grillo}
-      JWT_SECRET: ${JWT_SECRET:-development-only-secret-change-me-123456789}
+      APP_ENV: &app_env ${APP_ENV:-development}
+      DATABASE_URL: &database_url postgresql+psycopg://${POSTGRES_USER:-grillo}:${POSTGRES_PASSWORD:-grillo}@db:5432/${POSTGRES_DB:-grillo}
+      JWT_SECRET: &jwt_secret ${JWT_SECRET:-development-only-secret-change-me-123456789}
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-30}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000}
@@ -50,10 +50,12 @@ services:
       TTS_URL: ${TTS_URL:-}
       TTS_TOKEN: ${TTS_TOKEN:-}
       MAX_RESUME_BYTES: ${MAX_RESUME_BYTES:-5000000}
+      BLOB_ROOT: /var/lib/grillo/blobs
       INTERVIEW_HR_TOPICS: ${INTERVIEW_HR_TOPICS:-3}
       INTERVIEW_TECH_TOPICS: ${INTERVIEW_TECH_TOPICS:-4}
       INTERVIEW_MANAGER_TOPICS: ${INTERVIEW_MANAGER_TOPICS:-3}
       INTERVIEW_MAX_FOLLOWUPS: ${INTERVIEW_MAX_FOLLOWUPS:-2}
+      SERVICE_JWT_SECRET: &service_jwt_secret ${SERVICE_JWT_SECRET:-development-only-service-secret-change-me-123456789}
       LLM_MODE: ${LLM_MODE:-stub}
       GIGACHAT_CREDENTIALS: ${GIGACHAT_CREDENTIALS:-}
       GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
@@ -61,6 +63,8 @@ services:
       GIGACHAT_VERIFY_SSL: ${GIGACHAT_VERIFY_SSL:-false}
     ports:
       - "${BACKEND_PORT:-8000}:8000"
+    volumes:
+      - private_blobs:/var/lib/grillo
     depends_on:
       db:
         condition: service_healthy
@@ -84,11 +88,59 @@ services:
     networks:
       - grillo
 
+  worker:
+    build: *backend_build
+    command: ["python", "-m", "app.worker"]
+    environment:
+      APP_ENV: *app_env
+      DATABASE_URL: *database_url
+      JWT_SECRET: *jwt_secret
+      SERVICE_JWT_SECRET: *service_jwt_secret
+      ANALYST_URL: http://analyst:8000
+      ANALYST_TIMEOUT: ${ANALYST_TIMEOUT:-90}
+      INTERVIEWERS_URL: http://interviewers:8000
+      BLOB_ROOT: /var/lib/grillo/blobs
+      STT_URL: ${STT_URL:-}
+      STT_TOKEN: ${STT_TOKEN:-}
+      STT_LANGUAGE: ${STT_LANGUAGE:-auto}
+    volumes:
+      - private_blobs:/var/lib/grillo
+    depends_on:
+      backend:
+        condition: service_healthy
+      interviewers:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - grillo
+
+  interviewers:
+    build: *backend_build
+    command: ["uvicorn", "app.agents.api:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      APP_ENV: *app_env
+      SERVICE_JWT_SECRET: *service_jwt_secret
+      LLM_MODE: ${LLM_MODE:-stub}
+      GIGACHAT_CREDENTIALS: ${GIGACHAT_CREDENTIALS:-}
+      GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
+      GIGACHAT_MODEL: ${GIGACHAT_MODEL:-GigaChat-2-Pro}
+      GIGACHAT_VERIFY_SSL: ${GIGACHAT_VERIFY_SSL:-false}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    networks:
+      - grillo
+
   resume-parser:
     build:
       context: .
       dockerfile: pdf_parser_agent/Dockerfile
     environment:
+      APP_ENV: ${APP_ENV:-development}
+      SERVICE_JWT_SECRET: ${SERVICE_JWT_SECRET:-development-only-service-secret-change-me-123456789}
       LLM_MODE: ${LLM_MODE:-stub}
       GIGACHAT_CREDENTIALS: ${GIGACHAT_CREDENTIALS:-}
       GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
@@ -99,7 +151,7 @@ services:
       MAX_RESUME_BYTES: ${MAX_RESUME_BYTES:-5000000}
       MAX_QUESTIONS: ${MAX_QUESTIONS:-8}
     ports:
-      - "${RESUME_PARSER_PORT:-8001}:8000"
+      - "127.0.0.1:${RESUME_PARSER_PORT:-8001}:8000"
     healthcheck:
       test:
         [
@@ -118,16 +170,18 @@ services:
 
   analyst:
     build:
-      context: ./analyst_agent
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: analyst_agent/Dockerfile
     environment:
+      APP_ENV: ${APP_ENV:-development}
+      SERVICE_JWT_SECRET: ${SERVICE_JWT_SECRET:-development-only-service-secret-change-me-123456789}
       LLM_MODE: ${LLM_MODE:-stub}
       GIGACHAT_CREDENTIALS: ${GIGACHAT_CREDENTIALS:-}
       GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
       GIGACHAT_MODEL: ${GIGACHAT_MODEL:-GigaChat-2-Pro}
       GIGACHAT_VERIFY_SSL: ${GIGACHAT_VERIFY_SSL:-false}
     ports:
-      - "${ANALYST_PORT:-8002}:8000"
+      - "127.0.0.1:${ANALYST_PORT:-8002}:8000"
     healthcheck:
       test:
         [
@@ -146,6 +200,7 @@ services:
 
 volumes:
   postgres_data:
+  private_blobs:
 
 networks:
   grillo:

@@ -4,6 +4,11 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from grillo_contracts import errors
+
+Error = errors.Error
+error_responses = errors.error_responses
+v2_error = errors.v2_error
 
 STATUS_CODES = {
     401: "authentication_failed",
@@ -22,9 +27,18 @@ def error_payload(code: str, message: str, details: list[dict[str, Any]] | None 
     return {"error": error}
 
 
-async def http_exception_handler(_: Request, exc: HTTPException) -> JSONResponse:
+class DeadlinePassed(HTTPException):
+    def __init__(self) -> None:
+        super().__init__(409, "The question deadline has passed")
+
+
+async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
     message = exc.detail if isinstance(exc.detail, str) else "Request failed"
     headers = exc.headers or {}
+    if request.url.path.startswith(("/api/v2/", "/internal/v2/")):
+        if isinstance(exc, DeadlinePassed):
+            return v2_error(409, "deadline_passed", message, headers)
+        return errors.v2_http_error(exc)
     return JSONResponse(
         status_code=exc.status_code,
         content=error_payload(STATUS_CODES.get(exc.status_code, "http_error"), message),
@@ -32,7 +46,9 @@ async def http_exception_handler(_: Request, exc: HTTPException) -> JSONResponse
     )
 
 
-async def validation_exception_handler(_: Request, exc: RequestValidationError) -> JSONResponse:
+async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    if request.url.path.startswith(("/api/v2/", "/internal/v2/")):
+        return v2_error(422, "invalid_request", "Request validation failed")
     details = [
         {"location": list(error["loc"]), "message": error["msg"], "type": error["type"]}
         for error in exc.errors()

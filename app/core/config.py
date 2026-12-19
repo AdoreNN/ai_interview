@@ -1,11 +1,12 @@
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-class Settings(BaseSettings):
+class LLMSettings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
@@ -13,19 +14,6 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    app_env: Literal["development", "test", "production"] = Field(
-        default="development", validation_alias="APP_ENV"
-    )
-    database_url: str = Field(validation_alias="DATABASE_URL")
-    jwt_secret: SecretStr = Field(validation_alias="JWT_SECRET", min_length=32)
-    jwt_algorithm: str = Field(default="HS256", validation_alias="JWT_ALGORITHM")
-    access_token_expire_minutes: int = Field(
-        default=30, ge=1, le=1440, validation_alias="ACCESS_TOKEN_EXPIRE_MINUTES"
-    )
-    allowed_origins: str = Field(
-        default="http://localhost:3000", validation_alias="ALLOWED_ORIGINS"
-    )
-    # gigachat
     gigachat_credentials: SecretStr = Field(
         default=SecretStr(""), validation_alias="GIGACHAT_CREDENTIALS"
     )
@@ -38,8 +26,24 @@ class Settings(BaseSettings):
     gigachat_verify_ssl: bool = Field(
         default=False, validation_alias="GIGACHAT_VERIFY_SSL"
     )
+    gigachat_ca_bundle_file: str | None = Field(default=None, validation_alias="GIGACHAT_CA_BUNDLE_FILE")
     llm_mode: Literal["gigachat", "stub"] = Field(
         default="gigachat", validation_alias="LLM_MODE"
+    )
+
+
+class Settings(LLMSettings):
+    app_env: Literal["development", "test", "production"] = Field(
+        default="development", validation_alias="APP_ENV"
+    )
+    database_url: str = Field(validation_alias="DATABASE_URL")
+    jwt_secret: SecretStr = Field(validation_alias="JWT_SECRET", min_length=32)
+    jwt_algorithm: str = Field(default="HS256", validation_alias="JWT_ALGORITHM")
+    access_token_expire_minutes: int = Field(
+        default=30, ge=1, le=1440, validation_alias="ACCESS_TOKEN_EXPIRE_MINUTES"
+    )
+    allowed_origins: str = Field(
+        default="http://localhost:3000", validation_alias="ALLOWED_ORIGINS"
     )
     resume_parser_url: str = Field(
         default="http://resume-parser:8000", validation_alias="RESUME_PARSER_URL"
@@ -53,9 +57,11 @@ class Settings(BaseSettings):
     tts_url: str = Field(default="", validation_alias="TTS_URL")
     tts_token: SecretStr = Field(default=SecretStr(""), validation_alias="TTS_TOKEN")
     analyst_timeout: float = Field(default=90.0, gt=0, validation_alias="ANALYST_TIMEOUT")
+    interviewers_url: str = Field(default="http://interviewers:8000", validation_alias="INTERVIEWERS_URL")
     max_resume_bytes: int = Field(
         default=5_000_000, ge=1, le=20_000_000, validation_alias="MAX_RESUME_BYTES"
     )
+    blob_root: Path = Field(default=Path(".private-blobs"), validation_alias="BLOB_ROOT")
     # бюджет этапа в темах; уточняющие вопросы по теме считаются отдельно
     interview_hr_topics: int = Field(
         default=3, ge=0, le=10, validation_alias="INTERVIEW_HR_TOPICS"
@@ -85,3 +91,8 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+@lru_cache
+def get_llm_settings() -> LLMSettings:
+    return LLMSettings()

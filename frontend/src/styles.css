@@ -76,6 +76,7 @@ textarea {
 
 button:focus-visible,
 input:focus-visible,
+select:focus-visible,
 textarea:focus-visible {
   box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
 }
@@ -181,8 +182,7 @@ svg {
   transition: 140ms ease;
 }
 
-.demo-badge,
-.soon {
+.demo-badge {
   padding: 2px 6px;
   border: 1px solid var(--border);
   border-radius: 99px;
@@ -251,13 +251,9 @@ svg {
 }
 
 .nav-row:hover,
-.nav-row.is-active {
+.nav-row[aria-current="page"] {
   color: var(--text);
   background: var(--raised);
-}
-
-.nav-row .soon {
-  margin-left: auto;
 }
 
 .history {
@@ -422,6 +418,13 @@ svg {
   flex-direction: column;
   height: 100%;
   background: var(--bg);
+}
+
+.workspace-pane:not([hidden]) {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
 }
 
 .topbar {
@@ -626,6 +629,8 @@ svg {
 }
 
 .field input,
+.field select,
+.field textarea,
 .auth-form input {
   width: 100%;
   height: 44px;
@@ -638,18 +643,29 @@ svg {
   transition: 140ms ease;
 }
 
+.field textarea {
+  height: auto;
+  padding: 10px 13px;
+  resize: vertical;
+}
+
 .field input:hover,
+.field select:hover,
+.field textarea:hover,
 .auth-form input:hover {
   border-color: #3c3c40;
 }
 
 .field input:focus,
+.field select:focus,
+.field textarea:focus,
 .auth-form input:focus {
   border-color: #777b63;
   background: #181819;
 }
 
 .field input::placeholder,
+.field textarea::placeholder,
 .auth-form input::placeholder,
 .composer textarea::placeholder {
   color: #5f5f65;
@@ -663,6 +679,42 @@ svg {
   border: 1px solid var(--border);
   border-radius: 12px;
   background: #131314;
+}
+
+.portfolio-fields .setup-section-head {
+  grid-template-columns: 1fr;
+}
+
+.portfolio-fields p,
+.portfolio-results {
+  margin: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.portfolio-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.portfolio-consent input {
+  accent-color: var(--accent);
+}
+
+.workspace-settings .setup-form,
+.resume-sessions {
+  display: grid;
+  gap: 10px;
+}
+
+.workspace-settings > .button { margin-top: 16px; }
+.report-download { margin: 0 26px 20px; }
+
+.resume-sessions {
+  padding: 0;
+  list-style: none;
 }
 
 .segmented button {
@@ -776,6 +828,10 @@ svg {
 
 .setup-actions p svg {
   width: 15px;
+}
+
+.setup-actions > .button {
+  margin-left: auto;
 }
 
 .button {
@@ -1021,6 +1077,11 @@ svg {
   line-height: 1.6;
 }
 
+.message--user:focus .user-bubble {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
 .thinking {
   display: flex;
   height: 27px;
@@ -1151,6 +1212,43 @@ kbd {
   text-align: center;
 }
 
+.interview-controls {
+  display: flex;
+  width: min(780px, calc(100% - 40px));
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  margin: 0 auto;
+}
+
+.interview-controls > button,
+.interview-controls > div:not(:empty) {
+  margin-bottom: 12px;
+}
+
+.answer-timer,
+.job-status {
+  display: block;
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.answer-timer {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.job-status--failed {
+  color: #ffaaa3;
+}
+
+.job-status > span {
+  display: block;
+}
+
 .completion-bar {
   display: flex;
   width: min(760px, calc(100% - 40px));
@@ -1222,6 +1320,66 @@ kbd {
   color: var(--muted-2);
   font-family: var(--mono);
   font-size: 10px;
+}
+
+.report-overall {
+  display: grid;
+  flex: 0 0 auto;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.report-overall strong,
+.report-axis > strong {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.report-axes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 1px;
+  background: var(--border-soft);
+}
+
+.report-axis {
+  padding: 18px;
+  background: var(--raised);
+}
+
+.report-axis h3,
+.analyst-chat h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.report-axis p,
+.analyst-chat > p[role="status"] {
+  margin: 6px 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.report-citations {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+
+.report-citations button {
+  padding: 3px 0;
+  border: 0;
+  color: var(--accent);
+  background: transparent;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  text-align: left;
+  text-decoration: underline;
 }
 
 .score-grid {
@@ -1661,6 +1819,7 @@ kbd {
   .sidebar,
   .topbar,
   .progress-strip,
+  .interview-controls,
   .completion-bar,
   .composer-wrap {
     display: none !important;

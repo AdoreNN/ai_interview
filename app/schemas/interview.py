@@ -2,7 +2,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.models.interview_session import SessionStatus
+from app.schemas.interview_session import LegacySessionStatus
 
 
 class InterviewAnswer(BaseModel):
@@ -37,7 +37,7 @@ class InterviewProgress(BaseModel):
 class InterviewResponse(BaseModel):
     tts_enabled: bool = False
     stt_enabled: bool = False
-    status: SessionStatus
+    status: LegacySessionStatus
     current_question: str | None
     final_feedback: dict[str, Any] | None
     evaluation_log: list[dict[str, Any]]
