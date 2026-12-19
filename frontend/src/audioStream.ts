@@ -6,6 +6,7 @@ export async function playPcmStream(
   context: AudioContext,
   signal: AbortSignal,
   onAudio: () => void,
+  destination: AudioNode = context.destination,
 ): Promise<void> {
   const reader = body.getReader();
   const sources = new Set<AudioBufferSourceNode>();
@@ -16,7 +17,7 @@ export async function playPcmStream(
   function schedule(buffer: AudioBuffer, onEnd?: () => void) {
     const source = context.createBufferSource();
     source.buffer = buffer;
-    source.connect(context.destination);
+    source.connect(destination);
     source.onended = () => {
       sources.delete(source);
       source.disconnect();

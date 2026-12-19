@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { microphoneConstraints, microphoneError } from "./preferences";
+import type { Preferences } from "./preferences";
 
 type State = "idle" | "requesting" | "recording" | "transcribing";
 
@@ -6,6 +8,7 @@ export function useAnswerRecorder(
   transcribe: (audio: Blob, signal: AbortSignal) => Promise<string>,
   onText: (text: string) => void,
   onError: (error: unknown) => void,
+  preferences: Preferences,
 ) {
   const [state, setState] = useState<State>("idle");
   const recorder = useRef<MediaRecorder | null>(null);
@@ -42,9 +45,7 @@ export function useAnswerRecorder(
     setState("requesting");
     let stream: MediaStream | undefined;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: {
-        echoCancellation: true, noiseSuppression: true,
-      }});
+      stream = await navigator.mediaDevices.getUserMedia({ audio: microphoneConstraints(preferences) });
       if (disposed.current) {
         stream.getTracks().forEach(track => track.stop());
         return;
@@ -94,7 +95,7 @@ export function useAnswerRecorder(
       stream?.getTracks().forEach(track => track.stop());
       if (!disposed.current) {
         setState("idle");
-        onError(error);
+        onError(microphoneError(error));
       }
     }
   }

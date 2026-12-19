@@ -4,6 +4,10 @@ import { Icon } from "./Icons";
 import { playPcmStream } from "./audioStream";
 import { useAnswerRecorder } from "./answerRecorder";
 import { downloadInterviewReport } from "./interviewReport";
+import { SettingsDialog } from "./SettingsDialog";
+import { RoutedAudio } from "./RoutedAudio";
+import { readPreferences, savePreferences, setAudioOutput, supportsOutputSelection } from "./preferences";
+import type { Preferences } from "./preferences";
 import type {
   ChatMessage,
   ExperienceLevel,
@@ -134,8 +138,23 @@ function App() {
   const [interview, setInterview] = useState<InterviewResponse | null>(null);
   const [showAuth, setShowAuth] = useState(!token);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [preferences, setPreferences] = useState(readPreferences);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    savePreferences(preferences);
+    const system = window.matchMedia("(prefers-color-scheme: dark)");
+    function applyTheme() {
+      const theme = preferences.theme === "system" ? (system.matches ? "dark" : "light") : preferences.theme;
+      document.documentElement.dataset.theme = theme;
+      document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#0b0b0c" : "#f6f7f3");
+    }
+    applyTheme();
+    system.addEventListener("change", applyTheme);
+    return () => system.removeEventListener("change", applyTheme);
+  }, [preferences]);
 
   useEffect(() => {
     if (!token || demoMode) return;
@@ -190,6 +209,7 @@ function App() {
   }
 
   function logout() {
+    setSettingsOpen(false);
     localStorage.removeItem("grillo_token");
     localStorage.removeItem("grillo_email");
     setToken("");
@@ -234,6 +254,7 @@ function App() {
         }}
         onSelect={(item) => void chooseSession(item)}
         onLogout={logout}
+        onSettings={() => { setSidebarOpen(false); setSettingsOpen(true); }}
       />
 
       <main className="main-panel">
@@ -263,6 +284,7 @@ function App() {
             onInterviewChange={setInterview}
             onError={(value) => setError(value)}
             token={token}
+            preferences={preferences}
           />
         ) : (
           <SetupView
@@ -280,6 +302,7 @@ function App() {
           />
         )}
       </main>
+      {settingsOpen && <SettingsDialog preferences={preferences} onChange={setPreferences} onClose={() => setSettingsOpen(false)} />}
     </div>
   );
 }
@@ -424,6 +447,7 @@ function Sidebar({
   onNew,
   onSelect,
   onLogout,
+  onSettings,
 }: {
   open: boolean;
   sessions: InterviewSession[];
@@ -434,6 +458,7 @@ function Sidebar({
   onNew: () => void;
   onSelect: (session: InterviewSession) => void;
   onLogout: () => void;
+  onSettings: () => void;
 }) {
   return (
     <>
@@ -494,7 +519,7 @@ function Sidebar({
         </div>
 
         <div className="sidebar-foot">
-          <button className="nav-row">
+          <button className="nav-row" type="button" onClick={onSettings}>
             <Icon name="settings" />
             <span>Настройки</span>
           </button>
@@ -739,6 +764,7 @@ function InterviewView({
   token,
   onInterviewChange,
   onError,
+  preferences,
 }: {
   session: InterviewSession;
   interview: InterviewResponse;
@@ -747,22 +773,36 @@ function InterviewView({
   token: string;
   onInterviewChange: (value: InterviewResponse) => void;
   onError: (value: string) => void;
+  preferences: Preferences;
 }) {
   const [answer, setAnswer] = useState("");
   const [sending, setSending] = useState(false);
   const [savingReport, setSavingReport] = useState(false);
   const [speechCursor, setSpeechCursor] = useState<number | null>(null);
+  const [startingSpeech, setStartingSpeech] = useState(false);
   const audioContext = useRef<AudioContext | null>(null);
+  const playbackGain = useRef<GainNode | null>(null);
+  const outputId = supportsOutputSelection() ? preferences.outputDeviceId : "";
   const advanceSpeech = useCallback((index: number) => setSpeechCursor(index + 1), []);
   useEffect(() => () => {
     if (audioContext.current) void audioContext.current.close();
   }, []);
+  useEffect(() => {
+    if (playbackGain.current) playbackGain.current.gain.value = preferences.volume;
+  }, [preferences.volume]);
+  useEffect(() => {
+    if (audioContext.current) void setAudioOutput(audioContext.current, outputId).catch(() => {
+      setSpeechCursor(null);
+      onError("Устройство вывода недоступно. Проверьте настройки звука.");
+    });
+  }, [outputId]);
   const canSpeak = interview.tts_enabled && !demoMode;
   const canRecord = interview.stt_enabled && !demoMode;
   const recording = useAnswerRecorder(
     (audio, signal) => api.transcribeAnswer(token, session.id, audio, signal),
     text => setAnswer(previous => previous.trim() ? previous.trimEnd() + " " + text : text),
-    error => onError(messageFor(error)),
+    error => onError(error instanceof Error ? error.message : messageFor(error)),
+    preferences,
   );
   const recordingBusy = recording.state !== "idle";
   const speechIndex = speechCursor === null ? -1 : interview.messages.findIndex(
@@ -770,15 +810,28 @@ function InterviewView({
   );
 
   function toggleSpeech() {
+    if (startingSpeech) return;
     if (speechCursor !== null) {
       setSpeechCursor(null);
       return;
     }
     const lastAssistant = interview.messages.map(({ role }) => role).lastIndexOf("assistant");
-    setSpeechCursor(Math.max(0, lastAssistant));
     if (window.AudioContext) {
-      audioContext.current ??= new AudioContext();
-      void audioContext.current.resume().catch(() => undefined);
+      setStartingSpeech(true);
+      const context = audioContext.current ??= new AudioContext();
+      if (!playbackGain.current) {
+        playbackGain.current = context.createGain();
+        playbackGain.current.connect(context.destination);
+      }
+      playbackGain.current.gain.value = preferences.volume;
+      void context.resume().catch(() => undefined);
+      void setAudioOutput(context, outputId).then(() => {
+        if (context.state !== "closed") setSpeechCursor(Math.max(0, lastAssistant));
+      }).catch(() => {
+        onError("Устройство вывода недоступно. Проверьте настройки звука.");
+      }).finally(() => setStartingSpeech(false));
+    } else {
+      setSpeechCursor(Math.max(0, lastAssistant));
     }
   }
   const endRef = useRef<HTMLDivElement>(null);
@@ -884,7 +937,7 @@ function InterviewView({
           </span>
         </div>
         {canSpeak && (
-          <button type="button" className="button button--ghost" onClick={toggleSpeech}>
+          <button type="button" className="button button--ghost" disabled={startingSpeech} onClick={toggleSpeech}>
             {speechCursor === null ? "Включить голос интервьюера" : "Выключить голос интервьюера"}
           </button>
         )}
@@ -902,6 +955,7 @@ function InterviewView({
             <Message
               key={`${session.id}-${index}-${message.content}`}
               message={message}
+              preferences={preferences}
               isLatest={!completed && index === interview.messages.length - 1}
               loadAudio={canSpeak && speechCursor === null
                 ? (signal) => api.interviewAudio(token, session.id, index, signal)
@@ -912,6 +966,8 @@ function InterviewView({
                   sessionId={session.id}
                   index={index}
                   context={audioContext.current}
+                  destination={playbackGain.current}
+                  preferences={preferences}
                   onNext={advanceSpeech}
                 />
               ) : undefined}
@@ -988,11 +1044,12 @@ function InterviewView({
   );
 }
 
-function Message({ message, isLatest, loadAudio, speech }: {
+function Message({ message, isLatest, loadAudio, speech, preferences }: {
   message: ChatMessage;
   isLatest: boolean;
   speech?: ReactNode;
   loadAudio?: (signal: AbortSignal) => Promise<Blob>;
+  preferences: Preferences;
 }) {
   if (message.role === "user") {
     return (
@@ -1007,19 +1064,21 @@ function Message({ message, isLatest, loadAudio, speech }: {
       <div className="assistant-content">
         {isLatest && <p className="message-label">СЛЕДУЮЩИЙ ВОПРОС</p>}
         <p>{message.content}</p>
-        {loadAudio && <MessageAudio loadAudio={loadAudio} />}
+        {loadAudio && <MessageAudio loadAudio={loadAudio} preferences={preferences} />}
         {speech}
       </div>
     </article>
   );
 }
 
-function AutomaticSpeech({ token, sessionId, index, context, onNext }: {
+function AutomaticSpeech({ token, sessionId, index, context, onNext, destination, preferences }: {
   token: string;
   sessionId: string;
   index: number;
   context: AudioContext | null;
   onNext: (index: number) => void;
+  destination: GainNode | null;
+  preferences: Preferences;
 }) {
   const [url, setUrl] = useState("");
   const [playing, setPlaying] = useState(false);
@@ -1041,7 +1100,7 @@ function AutomaticSpeech({ token, sessionId, index, context, onNext }: {
       if (context?.state === "running") {
         const response = await api.interviewAudioStream(token, sessionId, index, signal);
         if (response.body && response.headers.get("content-type") === "application/octet-stream") {
-          await playPcmStream(response.body, context, signal, () => setPlaying(true));
+          await playPcmStream(response.body, context, signal, () => setPlaying(true), destination ?? context.destination);
           if (!signal.aborted) onNext(index);
           return;
         }
@@ -1067,15 +1126,15 @@ function AutomaticSpeech({ token, sessionId, index, context, onNext }: {
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [token, sessionId, index, context, onNext]);
+  }, [token, sessionId, index, context, destination, onNext]);
 
   return (
     <div>
       {url && !error ? (
-        <audio
+        <RoutedAudio
           className="interview-audio"
           controls
-          autoPlay
+          preferences={preferences}
           src={url}
           aria-label="Реплика интервьюера"
           onEnded={() => onNext(index)}
@@ -1089,7 +1148,7 @@ function AutomaticSpeech({ token, sessionId, index, context, onNext }: {
   );
 }
 
-function MessageAudio({ loadAudio }: { loadAudio: (signal: AbortSignal) => Promise<Blob> }) {
+function MessageAudio({ loadAudio, preferences }: { loadAudio: (signal: AbortSignal) => Promise<Blob>; preferences: Preferences }) {
   const [url, setUrl] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -1118,7 +1177,7 @@ function MessageAudio({ loadAudio }: { loadAudio: (signal: AbortSignal) => Promi
   return (
     <div>
       {url
-        ? <audio className="interview-audio" controls autoPlay src={url} aria-label="Реплика интервьюера" />
+        ? <RoutedAudio className="interview-audio" controls preferences={preferences} src={url} aria-label="Реплика интервьюера" />
         : <button type="button" className="button button--ghost" disabled={loading} onClick={() => void listen()}>
             {loading ? "Готовлю аудио…" : "Озвучить"}
           </button>}
