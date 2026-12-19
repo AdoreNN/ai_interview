@@ -17,7 +17,7 @@ export class ApiError extends Error {
 async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
   const headers = new Headers(options.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  if (options.body) headers.set("Content-Type", "application/json");
+  if (typeof options.body === "string") headers.set("Content-Type", "application/json");
 
   let response: Response;
   try {
@@ -107,6 +107,13 @@ export const api = {
     authorized<Sessions>(cursor ? `/sessions?cursor=${encodeURIComponent(cursor)}` : "/sessions"),
   getSession: (id: string) => authorized<Session>(`/sessions/${id}`),
   createSession: (payload: SessionCreate, key: string) => mutate<Session>("/sessions", key, payload),
+  uploadResume: (id: string, file: File, key: string) => {
+    const body = new FormData();
+    body.set("file", file);
+    return authorized<Job>(`/sessions/${id}/resume`, {
+      method: "POST", headers: { "Idempotency-Key": key }, body,
+    });
+  },
   getInterview: (id: string) => authorized<Interview>(`/sessions/${id}/interview`),
   getJob: (id: string) => authorized<Job>(`/jobs/${id}`),
   startInterview: (id: string, key: string) => mutate<Job>(`/sessions/${id}/interview/start`, key),

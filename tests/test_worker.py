@@ -121,7 +121,7 @@ def test_invalid_snapshot_is_terminal_and_other_job_types_are_left_queued(
         other = enqueue_job(
             db,
             session_id=session_id,
-            job_type="parse_resume",
+            job_type="transcribe",
             dedupe_key="unhandled",
             payload={},
             available_at=EARLIER,

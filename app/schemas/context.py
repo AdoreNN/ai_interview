@@ -1,7 +1,7 @@
 import uuid
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import AnyUrl, BaseModel, Field
+from pydantic import AnyUrl, BaseModel, ConfigDict, Field
 
 from app.schemas.interview_v2 import Stage
 
@@ -14,8 +14,23 @@ class SuggestedQuestion(BaseModel):
 
 class Resume(BaseModel):
     skills: list[str]
-    experience_years: dict[str, int]
+    experience_years: dict[str, Annotated[int, Field(ge=0)]]
     suggested_questions: list[SuggestedQuestion]
+
+
+class ResumeFragment(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    fragment_id: uuid.UUID
+    page: int = Field(ge=1)
+    text: str = Field(min_length=1, max_length=10_000)
+
+
+class ResumeParseResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    resume: Resume
+    fragments: list[ResumeFragment]
 
 
 class EvidenceSource(BaseModel):

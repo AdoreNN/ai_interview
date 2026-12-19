@@ -458,12 +458,13 @@ function Workspace({
           />
         ) : (
           <SetupView
-            key={selectedId ?? "new"}
+            key={selectedSession?.session_id ?? "new"}
             existingSession={selectedSession}
             loading={loading}
             demoMode={demoMode}
             onLoading={setLoading}
             onError={showError}
+            onSessionChange={saveSession}
             onReady={(session, nextInterview) => {
               saveSession(session);
               rememberSelection(session.session_id);
@@ -805,6 +806,7 @@ function SetupView({
   demoMode,
   onLoading,
   onError,
+  onSessionChange,
   onReady,
 }: {
   existingSession: InterviewSession | null;
@@ -812,6 +814,7 @@ function SetupView({
   demoMode: boolean;
   onLoading: (value: boolean) => void;
   onError: (error?: unknown) => void;
+  onSessionChange: (session: InterviewSession) => void;
   onReady: (session: InterviewSession, interview: InterviewResponse | null) => void;
 }) {
   const [position, setPosition] = useState(existingSession?.target_position ?? "");
@@ -821,10 +824,30 @@ function SetupView({
   const [seconds, setSeconds] = useState(String(existingSession?.answer_limit_seconds ?? 120));
   const [file, setFile] = useState<File | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const resumeKey = useRef("");
   const mutationKey = useMutationKey();
   const waitForPortfolio = !demoMode && existingSession?.mode === "portfolio_defense" && !existingSession.portfolio_ready;
   const preparingContext = isPending(existingSession?.context?.resume_job?.status) || isPending(existingSession?.context?.portfolio_job?.status);
   const canStart = !existingSession || existingSession.status === "created";
+
+  async function uploadResume() {
+    if (!existingSession || !file || loading) return;
+    onError();
+    onLoading(true);
+    try {
+      const { job_id, status } = await api.uploadResume(existingSession.session_id, file, resumeKey.current);
+      onSessionChange({
+        ...existingSession,
+        has_resume: false,
+        context: { resume_job: { job_id, status }, portfolio_job: existingSession.context?.portfolio_job ?? null },
+      });
+      setFile(null);
+    } catch (error) {
+      onError(error);
+    } finally {
+      onLoading(false);
+    }
+  }
 
   async function begin(event: FormEvent) {
     event.preventDefault();
@@ -985,7 +1008,7 @@ function SetupView({
             </div>
           </section>
 
-          {demoMode && <section className="setup-section">
+          {(demoMode || (existingSession && canStart)) && <section className="setup-section">
             <div className="setup-section-head">
               <span>04</span>
               <div>
@@ -997,17 +1020,30 @@ function SetupView({
               ref={fileInput}
               className="visually-hidden"
               type="file"
+              aria-label="PDF-резюме"
+              tabIndex={-1}
               accept="application/pdf,.pdf"
-              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+              onChange={(event) => {
+                const selected = event.target.files?.[0];
+                if (!selected) return;
+                setFile(selected);
+                resumeKey.current = crypto.randomUUID();
+                event.target.value = "";
+              }}
             />
-            <button className={`dropzone ${file ? "has-file" : ""}`} type="button" onClick={() => fileInput.current?.click()}>
+            <button className={`dropzone ${file ? "has-file" : ""}`} type="button" disabled={loading} onClick={() => fileInput.current?.click()}>
               <span className="dropzone-icon"><Icon name={file ? "check" : "upload"} /></span>
               <span>
                 <strong>{file ? file.name : "Добавить PDF-резюме"}</strong>
-                <small>{file ? `${(file.size / 1024 / 1024).toFixed(1)} МБ · готово к анализу` : "до 5 МБ · данные останутся внутри сессии"}</small>
+                <small>{file ? `${(file.size / 1_000_000).toFixed(1)} МБ` : "PDF до 5 МБ"}</small>
               </span>
               <span className="dropzone-action">{file ? "Заменить" : "Выбрать файл"}</span>
             </button>
+            {!demoMode && file && (
+              <button className="button button--secondary" type="button" disabled={loading} onClick={() => void uploadResume()}>
+                Загрузить PDF
+              </button>
+            )}
           </section>}
 
           {!demoMode && existingSession && <ContextStatus session={existingSession} />}

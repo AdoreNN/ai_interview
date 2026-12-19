@@ -34,7 +34,7 @@ from app.services.sessions import selected_context_jobs
 def mutate_interview[ResponseT: BaseModel](
     db: Session,
     session: InterviewSession,
-    operation: Literal["start", "turn", "cancel", "retry_report"],
+    operation: Literal["start", "turn", "cancel", "retry_report", "resume"],
     key: str,
     model: type[ResponseT],
     apply: Callable[[], ResponseT],

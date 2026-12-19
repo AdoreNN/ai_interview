@@ -29,6 +29,7 @@ from app.services.blobs import ORPHAN_TTL_SECONDS, get_blob_store
 from app.services.interview_state import current_interview, interview_start_snapshot
 from app.services.interviews_v2 import finish_interview, open_question, timeout_question
 from app.services.jobs import JobLease, claim_job, complete_job, fail_job
+from app.services.resume_parser import request_resume
 from grillo_service_auth import service_secret
 
 logger = logging.getLogger(__name__)
@@ -44,6 +45,44 @@ class JobOutput:
     result: dict
     publish: Callable[[Session], None] | None = None
     is_current: Callable[[Session, Job], bool] | None = None
+
+
+def parse_resume(lease: JobLease) -> JobOutput:
+    version = lease.payload.get("upload_version")
+    if type(version) is not int or version < 1:
+        raise InvalidJobInput("A resume upload version is required")
+    try:
+        upload = get_blob_store().read(lease)
+    except ValueError as exc:
+        raise InvalidJobInput("Invalid resume file") from exc
+    resume = request_resume(upload)
+
+    def is_current(db: Session, job: Job) -> bool:
+        session = db.get_one(InterviewSession, job.session_id)
+        context = session.resume_context or {}
+        return (
+            session.api_version == 2 and session.status == SessionStatus.CREATED
+            and context.get("resume_job_id") == str(job.id)
+            and context.get("resume_upload_version") == version
+        )
+
+    def publish(db: Session) -> None:
+        session = db.get_one(InterviewSession, lease.session_id)
+        session.resume_context = {
+            **(session.resume_context or {}),
+            "resume": resume.model_dump(mode="json"),
+            "resume_version_id": str(lease.job_id),
+        }
+
+    return JobOutput(
+        result={
+            "resource_type": "session",
+            "resource_id": str(lease.session_id),
+            "href": f"/api/v2/sessions/{lease.session_id}",
+        },
+        publish=publish,
+        is_current=is_current,
+    )
 
 
 def finalize_report(lease: JobLease) -> JobOutput:
@@ -158,6 +197,7 @@ def expire_question(lease: JobLease) -> JobOutput:
 
 
 HANDLERS = {
+    "parse_resume": parse_resume,
     "start_interview": interview_turn,
     "advance_interview": interview_turn,
     "timeout_question": expire_question,

@@ -14,13 +14,14 @@ async function setup(t, respond) {
   const storage = new Map();
   const calls = [];
   t.mock.method(globalThis, "fetch", async (path, options) => {
+    if (options.body instanceof FormData) assert.equal(options.headers.get("Content-Type"), null);
     const call = {
       path,
       method: options.method ?? "GET",
       token: options.headers.get("Authorization"),
       key: options.headers.get("Idempotency-Key"),
       credentials: options.credentials,
-      body: options.body ? JSON.parse(options.body) : undefined,
+      body: typeof options.body === "string" ? JSON.parse(options.body) : options.body,
     };
     calls.push(call);
     return respond(call);
@@ -143,6 +144,24 @@ test("recovery reads context, the saved deadline and a terminal error from its J
     `/api/v2/sessions/${sessionId}/interview`,
     `/api/v2/jobs/${failed.turn_job.job_id}`,
   ]);
+});
+
+test("PDF upload sends multipart with the same key after a token refresh", async (t) => {
+  const responses = [
+    Response.json(fixtures["login-token"]),
+    new Response(null, { status: 401 }),
+    Response.json(fixtures["refreshToken-token"]),
+    Response.json(fixtures["uploadResume-queued"], { status: 202 }),
+  ];
+  const { api, calls } = await setup(t, () => responses.shift());
+  await api.restore();
+  const queued = fixtures["uploadResume-queued"];
+  const file = new File(["%PDF-1.7"], "resume.pdf", { type: "application/pdf" });
+  assert.deepEqual(await api.uploadResume(queued.session_id, file, "pdf-upload-test"), queued);
+  assert.equal(calls[3].path, `/api/v2/sessions/${queued.session_id}/resume`);
+  assert.equal(calls[3].key, "pdf-upload-test");
+  assert.deepEqual([...calls[3].body.entries()], [["file", file]]);
+  assert.deepEqual(calls[3], { ...calls[1], token: calls[3].token });
 });
 
 test("a late answer returns the shared error and cancellation uses its own key", async (t) => {
