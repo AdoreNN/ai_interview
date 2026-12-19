@@ -194,7 +194,7 @@ API возвращает `409 deadline_passed`. Worker записывает та
 
 В v2 выбранный контекст хранится в `sessions.resume_context` под ключами `resume`,
 `portfolio`, `resume_job_id` и `portfolio_job_id`. Старт проверяет состояние
-задач, на которые указывают эти идентификаторы. Маршруты загрузки относятся к отдельным тикетам.
+задач, на которые указывают эти идентификаторы.
 
 ## Восстановление интервью v2 (G-009)
 
@@ -273,6 +273,17 @@ Worker отправляет PDF с сервисным JWT в `POST /internal/v2/
 фиксации терминального статуса. UI читает `resume_job` через `getSession` и
 причину сбоя через `getJob`. Приватные фрагменты остаются в памяти Worker при
 разборе ответа. Хранение фрагментов по `retain_text` относится к G-041.
+
+## Защита проекта v2
+
+После создания сессии в режиме «Защита проекта» добавьте от одной до трёх
+ссылок на публичные репозитории GitHub и подтвердите чтение README.
+Старт доступен после обработки хотя бы одного репозитория с README.
+
+`POST /api/v2/sessions/{session_id}/portfolio` принимает `repository_urls` и
+`consent: true` с `Idempotency-Key` и возвращает `202 Job`. Worker читает
+публичные README через GitHub REST API, сохраняет фрагменты и причины отказов
+по отдельным ссылкам в `Session.portfolio`. [GitHub REST API](https://docs.github.com/en/rest/repos/contents#get-a-repository-readme)
 
 ## API v1
 

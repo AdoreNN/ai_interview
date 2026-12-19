@@ -22,6 +22,7 @@ from app.core.errors import Error
 from app.db.session import SessionLocal
 from app.models.interview_session import InterviewSession, SessionStatus
 from app.models.job import Job
+from app.schemas.context import PortfolioRequest
 from app.schemas.interview_v2 import InterviewTurn
 from app.schemas.report import ReportRequest
 from app.services.analyst import request_report
@@ -29,6 +30,7 @@ from app.services.blobs import ORPHAN_TTL_SECONDS, get_blob_store
 from app.services.interview_state import current_interview, interview_start_snapshot
 from app.services.interviews_v2 import finish_interview, open_question, timeout_question
 from app.services.jobs import JobLease, claim_job, complete_job, fail_job
+from app.services.portfolio import read_portfolio
 from app.services.resume_parser import request_resume
 from grillo_service_auth import service_secret
 
@@ -80,6 +82,33 @@ def parse_resume(lease: JobLease) -> JobOutput:
             "resource_id": str(lease.session_id),
             "href": f"/api/v2/sessions/{lease.session_id}",
         },
+        publish=publish,
+        is_current=is_current,
+    )
+
+
+def analyze_portfolio(lease: JobLease) -> JobOutput:
+    try:
+        request = PortfolioRequest.model_validate(lease.payload)
+    except ValueError as exc:
+        raise InvalidJobInput("GitHub URLs and consent are required") from exc
+    portfolio = read_portfolio(request)
+
+    def is_current(db: Session, job: Job) -> bool:
+        session = db.get_one(InterviewSession, job.session_id)
+        return (
+            session.api_version == 2 and session.status == SessionStatus.CREATED
+            and (session.resume_context or {}).get("portfolio_job_id") == str(job.id)
+        )
+
+    def publish(db: Session) -> None:
+        session = db.get_one(InterviewSession, lease.session_id)
+        session.resume_context = {
+            **(session.resume_context or {}), "portfolio": portfolio.model_dump(mode="json"),
+        }
+
+    return JobOutput(
+        result={"resource_type": "session", "resource_id": str(lease.session_id), "href": f"/api/v2/sessions/{lease.session_id}"},
         publish=publish,
         is_current=is_current,
     )
@@ -198,6 +227,7 @@ def expire_question(lease: JobLease) -> JobOutput:
 
 HANDLERS = {
     "parse_resume": parse_resume,
+    "analyze_portfolio": analyze_portfolio,
     "start_interview": interview_turn,
     "advance_interview": interview_turn,
     "timeout_question": expire_question,

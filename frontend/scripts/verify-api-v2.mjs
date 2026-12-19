@@ -164,6 +164,20 @@ test("PDF upload sends multipart with the same key after a token refresh", async
   assert.deepEqual(calls[3], { ...calls[1], token: calls[3].token });
 });
 
+test("portfolio submission sends the shared repository and consent payload", async (t) => {
+  const token = fixtures["refreshToken-token"];
+  const payload = fixtures["candidate-portfolio"];
+  const queued = fixtures["analyzePortfolio-queued"];
+  const responses = [Response.json(token), Response.json(queued, { status: 202 })];
+  const { api, calls } = await setup(t, () => responses.shift());
+  await api.restore();
+  assert.deepEqual(await api.analyzePortfolio(queued.session_id, payload, "portfolio-test-key"), queued);
+  assert.deepEqual(calls[1], {
+    path: `/api/v2/sessions/${queued.session_id}/portfolio`, method: "POST",
+    token: `Bearer ${token.access_token}`, key: "portfolio-test-key", credentials: "include", body: payload,
+  });
+});
+
 test("a late answer returns the shared error and cancellation uses its own key", async (t) => {
   const responses = [
     Response.json(fixtures["refreshToken-token"]),

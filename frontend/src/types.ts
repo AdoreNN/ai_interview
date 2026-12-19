@@ -4,7 +4,7 @@ export type ExperienceLevel = Session["level"];
 export type SessionStatus = Session["status"];
 export type InterviewSession = Pick<Session,
   "session_id" | "title" | "target_position" | "level" | "status" | "mode" | "answer_limit_seconds"
-> & { has_resume: boolean; portfolio_ready?: boolean; context?: Pick<Session, "resume_job" | "portfolio_job"> };
+> & { has_resume: boolean; portfolio?: Session["portfolio"]; context?: Pick<Session, "resume_job" | "portfolio_job"> };
 
 export interface ChatMessage {
   role: "user" | "assistant";

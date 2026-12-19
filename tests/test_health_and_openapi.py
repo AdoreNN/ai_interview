@@ -40,6 +40,7 @@ def test_openapi_contains_integrated_application_routes(client):
         "/api/v2/sessions",
         "/api/v2/sessions/{session_id}",
         "/api/v2/sessions/{session_id}/resume",
+        "/api/v2/sessions/{session_id}/portfolio",
         "/api/v2/sessions/{session_id}/interview/start",
         "/api/v2/sessions/{session_id}/interview",
         "/api/v2/jobs/{job_id}",

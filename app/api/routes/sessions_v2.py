@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, field_validator
 from app.api.dependencies import DbSession, MutationKey, V2User
 from app.core.errors import error_responses
 from app.models.interview_session import SessionStatus
+from app.schemas.context import PortfolioRequest
 from app.schemas.interview_session import (
     V2SessionCreate,
     V2SessionResponse,
@@ -115,4 +116,30 @@ def upload_resume(
 
         result = mutate_interview(db, session, "resume", key, JobResponse, enqueue, fingerprint)
         db.commit()
+    return result
+
+
+@router.post(
+    "/{session_id}/portfolio", status_code=202, operation_id="analyzePortfolio",
+    responses=error_responses(401, 404, 409, 422),
+)
+def analyze_portfolio(
+    session_id: uuid.UUID, payload: PortfolioRequest, db: DbSession, user: V2User, key: MutationKey,
+) -> JobResponse:
+    session = get_interview_session(db, user, session_id, api_version=2, lock=True)
+
+    def enqueue() -> JobResponse:
+        if session.status != SessionStatus.CREATED:
+            raise HTTPException(409, "Interview already started or closed")
+        job = enqueue_job(
+            db, session_id=session.id, job_type="analyze_portfolio", dedupe_key=key,
+            payload=payload.model_dump(mode="json"),
+        )
+        context = dict(session.resume_context or {})
+        context.pop("portfolio", None)
+        session.resume_context = {**context, "portfolio_job_id": str(job.id)}
+        return JobResponse.model_validate(job)
+
+    result = mutate_interview(db, session, "portfolio", key, JobResponse, enqueue, payload)
+    db.commit()
     return result

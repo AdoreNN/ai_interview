@@ -1,5 +1,6 @@
 import type {
-  ChatAsk, ChatReply, Error as ApiProblem, History, Interview, Job, Report, Session, SessionCreate, Sessions, Token, UserTurn,
+  ChatAsk, ChatReply, Error as ApiProblem, History, Interview, Job, PortfolioRequest, Report, Session, SessionCreate,
+  Sessions, Token, UserTurn,
 } from "./api-v2.generated";
 
 const API_ROOT = (import.meta.env?.VITE_API_BASE_URL ?? "/api/v2").replace(/\/$/, "");
@@ -116,6 +117,8 @@ export const api = {
       method: "POST", headers: { "Idempotency-Key": key }, body,
     });
   },
+  analyzePortfolio: (id: string, payload: PortfolioRequest, key: string) =>
+    mutate<Job>(`/sessions/${id}/portfolio`, key, payload),
   getInterview: (id: string) => authorized<Interview>(`/sessions/${id}/interview`),
   getJob: (id: string) => authorized<Job>(`/jobs/${id}`),
   startInterview: (id: string, key: string) => mutate<Job>(`/sessions/${id}/interview/start`, key),

@@ -1,6 +1,6 @@
-import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, KeyboardEvent, useEffect, useEffectEvent, useRef, useState } from "react";
 import { api, ApiError } from "./api";
-import type { AxisResult, History, Interview, Job, Quote, Report, Session, SessionCreate, Token } from "./api-v2.generated";
+import type { AxisResult, History, Interview, Job, PortfolioRequest, PortfolioSource, Quote, Report, Session, SessionCreate, Token } from "./api-v2.generated";
 import { Icon } from "./Icons";
 import type {
   ChatMessage,
@@ -84,6 +84,25 @@ const demoFollowups = [
   "Команда не согласна с вашим решением, а сроки не позволяют провести полноценное исследование. Как будете действовать?",
 ];
 
+const completedDemoInterview: InterviewResponse = {
+  status: "completed",
+  current_question: null,
+  messages: [
+    { role: "assistant", content: "Как вы нашли причину медленного запроса в PostgreSQL?" },
+    { role: "user", content: "Сравнил планы через EXPLAIN ANALYZE. Составной индекс ускорил запрос по двум полям." },
+    { role: "assistant", content: "Как вы проверили влияние индекса на операции записи?" },
+    { role: "user", content: "Замерил время вставки и обновления на тестовой базе с близким объёмом данных." },
+  ],
+  evaluation_log: [{ skill: "tech.postgresql", score: 8 }],
+  final_feedback: {
+    skill_averages: { PostgreSQL: 8 },
+    weaknesses: ["Укажите результаты замеров до и после добавления индекса."],
+  },
+};
+
+const workspaceTitles = { interviews: "Интервью", resumes: "Мои резюме", settings: "Настройки" };
+type WorkspacePage = keyof typeof workspaceTitles;
+
 const stageLabels: Record<StageAgent, string> = {
   hr: "HR",
   tech: "Техника",
@@ -130,7 +149,7 @@ function sessionSummary(session: Session): InterviewSession {
     answer_limit_seconds: session.answer_limit_seconds,
     status: session.status,
     has_resume: Boolean(session.resume),
-    portfolio_ready: session.portfolio?.sources.some((source) => source.status === "ready" && source.evidence_ids.length > 0),
+    portfolio: session.portfolio,
     context: { resume_job: session.resume_job, portfolio_job: session.portfolio_job },
   };
 }
@@ -243,6 +262,15 @@ function Workspace({
     selectionKey ? sessionStorage.getItem(selectionKey) : demoSessions[0].session_id,
   );
   const [interview, setInterview] = useState<InterviewResponse | null>(demoMode ? initialDemoInterview : null);
+  const demoInterviews = useRef<Record<string, InterviewResponse>>({
+    "demo-product": initialDemoInterview, "demo-python": completedDemoInterview,
+  });
+  const [page, setPage] = useState<WorkspacePage>("interviews");
+  const settingsKey = `grillo_answer_seconds:${selectionKey ?? "demo"}`;
+  const [answerSeconds, setAnswerSeconds] = useState(() => {
+    const saved = Number(localStorage.getItem(settingsKey));
+    return Number.isInteger(saved) && saved >= 30 && saved <= 600 ? saved : 120;
+  });
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [loading, setLoading] = useState(!demoMode);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -255,6 +283,19 @@ function Workspace({
     || isPending(interview?.turn_job?.status) || isPending(interview?.transcription_job?.status)
     || interview?.report_status === "pending";
   const deadline = interview?.question ? Date.parse(interview.question.deadline_at) : undefined;
+
+  const handleNewShortcut = useEffectEvent((event: globalThis.KeyboardEvent) => {
+    if (event.defaultPrevented || event.isComposing || event.repeat || !event.altKey || !event.shiftKey
+      || event.ctrlKey || event.metaKey || event.code !== "KeyN") return;
+    event.preventDefault();
+    newInterview();
+  });
+
+  useEffect(() => {
+    const onKeyDown = (event: globalThis.KeyboardEvent) => handleNewShortcut(event);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   useEffect(() => {
     mounted.current = true;
@@ -327,6 +368,7 @@ function Workspace({
   }
 
   function applyInterview(id: string, next: InterviewResponse) {
+    if (demoMode) demoInterviews.current[id] = next;
     setInterview(next);
     setSessions((items) => items.map((item) => item.session_id === id && item.status !== next.status
       ? { ...item, status: next.status }
@@ -369,12 +411,13 @@ function Workspace({
   }
 
   async function chooseSession(session: InterviewSession) {
+    openPage("interviews");
+    if (session.session_id === selectedId && (interview || session.status === "created")) return;
     rememberSelection(session.session_id);
-    setSidebarOpen(false);
     setError("");
     setInterview(null);
     if (demoMode) {
-      if (session.status !== "created") setInterview(initialDemoInterview);
+      setInterview(demoInterviews.current[session.session_id] ?? null);
       return;
     }
     setLoading(true);
@@ -385,6 +428,19 @@ function Workspace({
     } finally {
       setLoading(false);
     }
+  }
+
+  function openPage(next: WorkspacePage) {
+    setPage(next);
+    setSidebarOpen(false);
+  }
+
+  function newInterview() {
+    if (loading) return;
+    rememberSelection(null);
+    setInterview(null);
+    setError("");
+    openPage("interviews");
   }
 
   async function logout() {
@@ -407,15 +463,13 @@ function Workspace({
         selectedId={selectedId}
         email={email}
         demoMode={demoMode}
+        page={page}
         loading={loading}
         hasMore={Boolean(cursor)}
         onMore={() => void loadMore()}
         onClose={() => setSidebarOpen(false)}
-        onNew={() => {
-          rememberSelection(null);
-          setInterview(null);
-          setSidebarOpen(false);
-        }}
+        onNew={newInterview}
+        onNavigate={openPage}
         onSelect={(item) => void chooseSession(item)}
         onLogout={logout}
       />
@@ -434,36 +488,48 @@ function Workspace({
           session={selectedSession}
           interview={interview}
           loading={loading}
+          page={page}
           onMenu={() => setSidebarOpen(true)}
         />
 
-        {selectedSession && interview ? (
-          <InterviewView
-            key={selectedSession.session_id}
-            session={selectedSession}
-            interview={interview}
-            loading={loading}
-            demoMode={demoMode}
-            onInterviewChange={(next) => applyInterview(selectedSession.session_id, next)}
-            onLoading={setLoading}
-            onError={showError}
-          />
-        ) : (
-          <SetupView
-            key={selectedSession?.session_id ?? "new"}
-            existingSession={selectedSession}
-            loading={loading}
-            demoMode={demoMode}
-            onLoading={setLoading}
-            onError={showError}
-            onSessionChange={saveSession}
-            onReady={(session, nextInterview) => {
-              saveSession(session);
-              rememberSelection(session.session_id);
-              setInterview(nextInterview);
-            }}
-          />
-        )}
+        <div className="workspace-pane" hidden={page !== "interviews"}>
+          {selectedSession && interview ? (
+            <InterviewView
+              key={selectedSession.session_id}
+              session={selectedSession}
+              interview={interview}
+              loading={loading}
+              demoMode={demoMode}
+              onInterviewChange={(next) => applyInterview(selectedSession.session_id, next)}
+              onLoading={setLoading}
+              onError={showError}
+            />
+          ) : (
+            <SetupView
+              key={selectedSession?.session_id ?? "new"}
+              existingSession={selectedSession}
+              loading={loading}
+              demoMode={demoMode}
+              defaultAnswerSeconds={answerSeconds}
+              onLoading={setLoading}
+              onError={showError}
+              onSessionChange={saveSession}
+              onReady={(session, nextInterview) => {
+                saveSession(session);
+                rememberSelection(session.session_id);
+                if (nextInterview) applyInterview(session.session_id, nextInterview);
+                else setInterview(null);
+              }}
+            />
+          )}
+        </div>
+        {page === "resumes" && <ResumeSessions sessions={sessions} loading={loading} hasMore={Boolean(cursor)}
+          onSelect={chooseSession} onMore={loadMore} onNew={newInterview} />}
+        {page === "settings" && <SettingsView email={email} answerSeconds={answerSeconds}
+          onSave={(seconds) => {
+            localStorage.setItem(settingsKey, String(seconds));
+            setAnswerSeconds(seconds);
+          }} />}
       </main>
     </div>
   );
@@ -612,10 +678,12 @@ function Sidebar({
   selectedId,
   email,
   demoMode,
+  page,
   loading,
   hasMore,
   onClose,
   onNew,
+  onNavigate,
   onSelect,
   onLogout,
   onMore,
@@ -625,10 +693,12 @@ function Sidebar({
   selectedId: string | null;
   email: string;
   demoMode: boolean;
+  page: WorkspacePage;
   loading: boolean;
   hasMore: boolean;
   onClose: () => void;
   onNew: () => void;
+  onNavigate: (page: WorkspacePage) => void;
   onSelect: (session: InterviewSession) => void;
   onLogout: () => void;
   onMore: () => void;
@@ -652,21 +722,22 @@ function Sidebar({
           </button>
         </div>
 
-        <button className="new-chat" onClick={onNew} disabled={loading}>
+        <button className="new-chat" onClick={onNew} disabled={loading} aria-keyshortcuts="Alt+Shift+N">
           <Icon name="plus" />
           <span>Новое интервью</span>
-          <kbd>⌘ N</kbd>
+          <kbd>Alt+Shift+N</kbd>
         </button>
 
         <nav className="sidebar-nav" aria-label="Основная навигация">
-          <button className="nav-row is-active">
+          <button className="nav-row" aria-current={page === "interviews" ? "page" : undefined}
+            onClick={() => onNavigate("interviews")}>
             <Icon name="chat" />
             <span>Интервью</span>
           </button>
-          <button className="nav-row">
+          <button className="nav-row" aria-current={page === "resumes" ? "page" : undefined}
+            onClick={() => onNavigate("resumes")}>
             <Icon name="file" />
             <span>Мои резюме</span>
-            <span className="soon">скоро</span>
           </button>
         </nav>
 
@@ -694,7 +765,8 @@ function Sidebar({
         </div>
 
         <div className="sidebar-foot">
-          <button className="nav-row">
+          <button className="nav-row" aria-current={page === "settings" ? "page" : undefined}
+            onClick={() => onNavigate("settings")}>
             <Icon name="settings" />
             <span>Настройки</span>
           </button>
@@ -718,11 +790,13 @@ function Topbar({
   session,
   interview,
   loading,
+  page,
   onMenu,
 }: {
   session: InterviewSession | null;
   interview: InterviewResponse | null;
   loading: boolean;
+  page: WorkspacePage;
   onMenu: () => void;
 }) {
   const stage = interview?.status === "completed" ? "Завершено"
@@ -735,16 +809,79 @@ function Topbar({
         <Icon name="menu" />
       </button>
       <div className="topbar-title">
-        <strong>{session?.title ?? "Новое интервью"}</strong>
-        <span>{loading ? "Обновляем…" : stage}</span>
+        <strong>{page === "interviews" ? session?.title ?? "Новое интервью" : workspaceTitles[page]}</strong>
+        {page === "interviews" && <span>{loading ? "Обновляем…" : stage}</span>}
       </div>
-      {(interview?.status === "completed" || interview?.status === "in_progress") && (
+      {page === "interviews" && (interview?.status === "completed" || interview?.status === "in_progress") && (
         <div className="stage-pill">
           <span className={interview.status === "completed" ? "pulse pulse--done" : "pulse"} />
           {interview.status === "completed" ? "Интервью завершено" : "Сессия активна"}
         </div>
       )}
     </header>
+  );
+}
+
+function ResumeSessions({ sessions, loading, hasMore, onSelect, onMore, onNew }: {
+  sessions: InterviewSession[];
+  loading: boolean;
+  hasMore: boolean;
+  onSelect: (session: InterviewSession) => Promise<void>;
+  onMore: () => Promise<void>;
+  onNew: () => void;
+}) {
+  return (
+    <div className="setup-scroll">
+      <section className="setup-container">
+        <h1>Мои резюме</h1>
+        <p className="muted">Выберите сессию, чтобы посмотреть статус резюме или добавить PDF до старта.</p>
+        <ul className="resume-sessions">
+          {sessions.map((session) => <li key={session.session_id}>
+            <button type="button" className="button button--secondary" disabled={loading}
+              onClick={() => void onSelect(session)}>
+              {session.title} <Icon name="arrow" />
+            </button>
+          </li>)}
+        </ul>
+        {hasMore && <button type="button" className="button button--secondary" disabled={loading}
+          onClick={() => void onMore()}>Показать ещё</button>}
+        {!sessions.length && !loading && <button type="button" className="button button--primary" onClick={onNew}>
+          Новое интервью
+        </button>}
+      </section>
+    </div>
+  );
+}
+
+function SettingsView({ email, answerSeconds, onSave }: {
+  email: string;
+  answerSeconds: number;
+  onSave: (value: number) => void;
+}) {
+  const [seconds, setSeconds] = useState(String(answerSeconds));
+  const [saved, setSaved] = useState(false);
+  return (
+    <div className="setup-scroll">
+      <section className="setup-container workspace-settings">
+        <h1>Настройки</h1>
+        {email && <p className="muted">{email}</p>}
+        <form className="setup-form" onSubmit={(event) => {
+          event.preventDefault();
+          const value = Number(seconds);
+          if (!Number.isInteger(value) || value < 30 || value > 600) return;
+          onSave(value);
+          setSaved(true);
+        }}>
+          <label className="field">
+            <span>Время на ответ в новых интервью, сек.</span>
+            <input type="number" min={30} max={600} step={1} required value={seconds}
+              onChange={(event) => { setSeconds(event.target.value); setSaved(false); }} />
+          </label>
+          <button type="submit" className="button button--primary">Сохранить настройки</button>
+          {saved && <p role="status">Настройки сохранены.</p>}
+        </form>
+      </section>
+    </div>
   );
 }
 
@@ -787,15 +924,24 @@ function ContextStatus({ session }: { session: InterviewSession }) {
       ? <JobState key={resume_job.job_id} label="Резюме" status={resume_job.status} jobId={resume_job.job_id} />
       : session.has_resume && <JobState label="Резюме" status="succeeded" />}
     {portfolio_job
-      ? <JobState key={portfolio_job.job_id} label="Портфолио" status={portfolio_job.status} jobId={portfolio_job.job_id} />
-      : session.portfolio_ready && <JobState label="Портфолио" status="succeeded" />}
+      ? <JobState key={portfolio_job.job_id} label="Проверка портфолио" status={portfolio_job.status} jobId={portfolio_job.job_id} />
+      : session.portfolio && <JobState label="Портфолио" status="succeeded" />}
   </>;
 }
+
+const repositoryUrl = /^https:\/\/github\.com\/[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}\/?$/;
+const portfolioReasons: Record<NonNullable<PortfolioSource["reason"]>, string> = {
+  not_found: "Репозиторий не найден или закрыт",
+  not_public: "Репозиторий закрыт",
+  missing_readme: "README не найден или пуст",
+  provider_unavailable: "GitHub временно недоступен",
+};
 
 function SetupView({
   existingSession,
   loading,
   demoMode,
+  defaultAnswerSeconds,
   onLoading,
   onError,
   onSessionChange,
@@ -804,6 +950,7 @@ function SetupView({
   existingSession: InterviewSession | null;
   loading: boolean;
   demoMode: boolean;
+  defaultAnswerSeconds: number;
   onLoading: (value: boolean) => void;
   onError: (error?: unknown) => void;
   onSessionChange: (session: InterviewSession) => void;
@@ -813,14 +960,29 @@ function SetupView({
   const [title, setTitle] = useState(existingSession?.title ?? "");
   const [level, setLevel] = useState<ExperienceLevel>(existingSession?.level ?? "middle");
   const [mode, setMode] = useState<Session["mode"]>(existingSession?.mode ?? "standard");
-  const [seconds, setSeconds] = useState(String(existingSession?.answer_limit_seconds ?? 120));
+  const [secondsDraft, setSeconds] = useState<string | null>(null);
+  const seconds = secondsDraft ?? String(existingSession?.answer_limit_seconds ?? defaultAnswerSeconds);
   const [file, setFile] = useState<File | null>(null);
+  const [repositories, setRepositories] = useState(() =>
+    existingSession?.portfolio?.sources.map(({ repository_url }) => repository_url).join("\n") ?? "",
+  );
+  const [portfolioConsent, setPortfolioConsent] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const resumeKey = useRef("");
   const mutationKey = useMutationKey();
-  const waitForPortfolio = !demoMode && existingSession?.mode === "portfolio_defense" && !existingSession.portfolio_ready;
-  const preparingContext = isPending(existingSession?.context?.resume_job?.status) || isPending(existingSession?.context?.portfolio_job?.status);
+  const portfolioKey = useMutationKey();
+  const portfolioMode = !demoMode && existingSession?.mode === "portfolio_defense";
+  const portfolioJob = existingSession?.context?.portfolio_job;
+  const waitForPortfolio = portfolioMode && !existingSession.portfolio?.sources.some(
+    (source) => source.status === "ready" && source.evidence_ids.length > 0,
+  );
+  const preparingContext = isPending(existingSession?.context?.resume_job?.status) || isPending(portfolioJob?.status);
   const canStart = !existingSession || existingSession.status === "created";
+  const repositoryUrls = repositories.split("\n").map((url) => url.trim().replace(/\/$/, "")).filter(Boolean);
+  const validRepositories = repositoryUrls.length >= 1 && repositoryUrls.length <= 3
+    && new Set(repositoryUrls.map((url) => url.toLowerCase())).size === repositoryUrls.length
+    && repositoryUrls.every((url) => repositoryUrl.test(url) && !/\/\.{1,2}$/.test(url));
+  const invalidRepositories = repositoryUrls.length > 0 && !validRepositories;
 
   async function uploadResume() {
     if (!existingSession || !file || loading) return;
@@ -834,6 +996,27 @@ function SetupView({
         context: { resume_job: { job_id, status }, portfolio_job: existingSession.context?.portfolio_job ?? null },
       });
       setFile(null);
+    } catch (error) {
+      onError(error);
+    } finally {
+      onLoading(false);
+    }
+  }
+
+  async function addPortfolio() {
+    if (!existingSession || !portfolioMode || !canStart || !validRepositories
+      || !portfolioConsent || loading || isPending(portfolioJob?.status)) return;
+    const payload: PortfolioRequest = { repository_urls: repositoryUrls, consent: true };
+    onError();
+    onLoading(true);
+    try {
+      const { job_id, status } = await api.analyzePortfolio(existingSession.session_id, payload,
+        portfolioKey({ ...payload, previousJob: portfolioJob?.job_id }));
+      onSessionChange({
+        ...existingSession,
+        portfolio: null,
+        context: { resume_job: existingSession.context?.resume_job ?? null, portfolio_job: { job_id, status } },
+      });
     } catch (error) {
       onError(error);
     } finally {
@@ -1036,6 +1219,34 @@ function SetupView({
                 Загрузить PDF
               </button>
             )}
+          </section>}
+
+          {portfolioMode && canStart && <section className="setup-section portfolio-fields">
+            <div className="setup-section-head"><h2>Проекты GitHub</h2></div>
+            <div className="field-grid">
+              <label className="field">
+                <span>Ссылки на публичные репозитории</span>
+                <textarea value={repositories} rows={3} maxLength={600} placeholder="https://github.com/owner/project"
+                  aria-describedby="portfolio-hint" aria-invalid={invalidRepositories}
+                  onChange={(event) => setRepositories(event.target.value)} />
+              </label>
+              <p className="muted" id="portfolio-hint">{invalidRepositories
+                ? "Укажите от 1 до 3 разных ссылок вида https://github.com/owner/project."
+                : "От одной до трёх ссылок, по одной на строку."}</p>
+              <label className="portfolio-consent">
+                <input type="checkbox" checked={portfolioConsent} onChange={(event) => setPortfolioConsent(event.target.checked)} />
+                Разрешаю прочитать публичные README для подготовки интервью.
+              </label>
+              <button type="button" className="button button--secondary" onClick={() => void addPortfolio()}
+                disabled={loading || isPending(portfolioJob?.status) || !validRepositories || !portfolioConsent}>
+                Проверить репозитории
+              </button>
+              {existingSession.portfolio && <ul className="portfolio-results" aria-live="polite">
+                {existingSession.portfolio.sources.map((source) => <li key={source.repository_url}>
+                  {source.repository_url.replace("https://github.com/", "")} · {source.reason ? portfolioReasons[source.reason] : "Готово"}
+                </li>)}
+              </ul>}
+            </div>
           </section>}
 
           {!demoMode && existingSession && <ContextStatus session={existingSession} />}
