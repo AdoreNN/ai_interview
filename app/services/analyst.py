@@ -4,7 +4,13 @@ import httpx
 from fastapi import HTTPException, status
 
 from app.core.config import get_settings
-from app.schemas.report import Report, ReportRequest
+from app.schemas.report import ReportRequest
+from grillo_contracts.analyst import (
+    AnalystChatAnswer,
+    AnalystChatRequest,
+    Report,
+    quotes_match,
+)
 from grillo_service_auth import service_headers
 
 logger = logging.getLogger(__name__)
@@ -20,9 +26,27 @@ def request_report(snapshot: ReportRequest) -> Report:
     )
     response.raise_for_status()
     report = Report.model_validate(response.json())
-    if not report.matches(snapshot):
+    if not snapshot.matches(report):
         raise ValueError("Report does not match the interview snapshot")
     return report
+
+
+def request_analyst_reply(snapshot: AnalystChatRequest) -> AnalystChatAnswer:
+    settings = get_settings()
+    try:
+        response = httpx.post(
+            f"{settings.analyst_url.rstrip('/')}/internal/v2/analysis/chat",
+            json=snapshot.model_dump(mode="json", exclude_unset=True),
+            headers=service_headers("analyst"),
+            timeout=settings.analyst_timeout,
+        )
+        response.raise_for_status()
+        answer = AnalystChatAnswer.model_validate(response.json())
+        if not quotes_match(snapshot.turns, answer.evidence):
+            raise ValueError("Analyst reply contains unsupported citations")
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(503, "Analyst is unavailable") from exc
+    return answer
 
 
 def request_feedback(state: dict) -> dict:

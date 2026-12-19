@@ -12,11 +12,12 @@ from app.api.dependencies import (
 )
 from app.core.errors import error_responses
 from app.schemas.interview_v2 import JobResponse
-from app.schemas.report import Report
 from app.services.interview_state import current_interview, report_status
 from app.services.interviews_v2 import mutate_interview
-from app.services.reports import report_job, retry_report
+from app.services.report_chat import ask_analyst, report_history
+from app.services.reports import ready_report_job, report_job, retry_report
 from app.services.sessions import get_interview_session
+from grillo_contracts.analyst import ChatAsk, ChatReply, History, Report
 
 router = APIRouter(prefix="/api/v2/sessions/{session_id}/report", tags=["analysis"])
 
@@ -49,3 +50,16 @@ def retry(_: EmptyBody, db: DbSession, session: LockedSession, key: MutationKey)
     result = mutate_interview(db, session, "retry_report", key, JobResponse, lambda: retry_report(db, session))
     db.commit()
     return result
+
+
+@router.get("/chat", operation_id="getAnalystHistory", responses=error_responses(401, 404, 409))
+def get_chat_history(session_id: uuid.UUID, db: DbSession, user: V2User) -> History:
+    session = get_interview_session(db, user, session_id, api_version=2)
+    return report_history(ready_report_job(db, session))
+
+
+@router.post("/chat", operation_id="askAnalyst", responses=error_responses(401, 404, 409, 422, 503))
+def ask(session_id: uuid.UUID, db: DbSession, user: V2User, key: MutationKey, payload: ChatAsk) -> ChatReply:
+    reply = ask_analyst(db, user, session_id, key, payload)
+    db.commit()
+    return reply

@@ -27,6 +27,13 @@ def report_job(db: Session, state: Interview) -> Job:
     raise HTTPException(409, "The session has no report job")
 
 
+def ready_report_job(db: Session, session: InterviewSession) -> Job:
+    job = report_job(db, current_interview(db, session))
+    if report_status(job) != "ready":
+        raise HTTPException(409, "The report is not ready")
+    return job
+
+
 def enqueue_report(
     db: Session, session: InterviewSession, state: Interview, payload: dict,
 ) -> JobResponse:

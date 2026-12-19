@@ -1,10 +1,14 @@
 from typing import Any
-from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+
+from grillo_contracts import errors
+
+Error = errors.Error
+error_responses = errors.error_responses
+v2_error = errors.v2_error
 
 STATUS_CODES = {
     401: "authentication_failed",
@@ -23,26 +27,9 @@ def error_payload(code: str, message: str, details: list[dict[str, Any]] | None 
     return {"error": error}
 
 
-class Error(BaseModel):
-    code: str
-    message: str
-    trace_id: str
-
-
 class DeadlinePassed(HTTPException):
     def __init__(self) -> None:
         super().__init__(409, "The question deadline has passed")
-
-
-def error_responses(*statuses: int) -> dict:
-    return {status: {"model": Error} for status in statuses}
-
-
-def v2_error(status: int, code: str, message: str, headers=None) -> JSONResponse:
-    return JSONResponse(
-        status_code=status, headers=headers,
-        content=Error(code=code, message=message, trace_id=str(uuid4())).model_dump(),
-    )
 
 
 async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
@@ -51,15 +38,7 @@ async def http_exception_handler(request: Request, exc: HTTPException) -> JSONRe
     if request.url.path.startswith(("/api/v2/", "/internal/v2/")):
         if isinstance(exc, DeadlinePassed):
             return v2_error(409, "deadline_passed", message, headers)
-        codes = {
-            401: "unauthenticated",
-            402: "entitlement_required",
-            404: "not_found",
-            409: "conflict",
-            429: "rate_limited",
-            503: "dependency_unavailable",
-        }
-        return v2_error(exc.status_code, codes.get(exc.status_code, "invalid_request"), message, headers)
+        return errors.v2_http_error(exc)
     return JSONResponse(
         status_code=exc.status_code,
         content=error_payload(STATUS_CODES.get(exc.status_code, "http_error"), message),

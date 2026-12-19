@@ -6,6 +6,7 @@ COPY analyst_agent/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY grillo_service_auth.py ./
+COPY grillo_contracts ./grillo_contracts
 COPY analyst_agent/app ./app
 
 EXPOSE 8000

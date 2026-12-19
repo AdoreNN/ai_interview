@@ -1,11 +1,15 @@
 import uuid
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.errors import Error
+from grillo_contracts import interview
 
-Stage = Literal["hr", "tech", "manager"]
+Stage = interview.Stage
+Question = interview.Question
+InterviewTurn = interview.InterviewTurn
+
 JobStatus = Literal["queued", "running", "succeeded", "failed"]
 JobType = Literal[
     "parse_resume",
@@ -23,26 +27,6 @@ class UserTurn(BaseModel):
 
     question_id: uuid.UUID
     answer: str = Field(min_length=1, max_length=10_000, pattern=r"\S")
-
-
-class Question(BaseModel):
-    question_id: uuid.UUID
-    stage: Stage
-    topic: str = Field(min_length=1, max_length=120)
-    prompt: str = Field(min_length=1, max_length=10_000)
-    source_ids: list[uuid.UUID]
-    opened_at: AwareDatetime
-    deadline_at: AwareDatetime
-
-
-class InterviewTurn(BaseModel):
-    question: Question
-    response_kind: Literal["answer", "timeout"]
-    answer_message_id: uuid.UUID | None = None
-    answer: str | None = None
-    score: int | None = Field(default=None, ge=0, le=10)
-    reason: str | None = None
-    reaction: str | None = None
 
 
 class StageProgress(BaseModel):

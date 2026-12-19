@@ -36,7 +36,7 @@ dev = [
 py-modules = ["grillo_service_auth"]
 
 [tool.setuptools.packages.find]
-include = ["app*"]
+include = ["app*", "grillo_contracts*"]
 
 [tool.pytest.ini_options]
 addopts = "--strict-markers --strict-config"

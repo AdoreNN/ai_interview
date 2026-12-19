@@ -1,17 +1,12 @@
-from statistics import mean
-from typing import Annotated, Literal, Self
+from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict
 
-from app.agents.schemas.turn import (
-    CodeEvidence,
-    Score,
-    StageEvidenceSource,
-    StageHistoryTurn,
-    TurnText,
-)
+from app.agents.schemas.turn import StageEvidenceSource
 from app.models.interview_session import ExperienceLevel
+from grillo_contracts.analyst import Report, quotes_match
+from grillo_contracts.interview import CodeEvidence, StageHistoryTurn
 
 
 class ReportRequest(BaseModel):
@@ -25,68 +20,9 @@ class ReportRequest(BaseModel):
     evidence: list[StageEvidenceSource]
     code_evidence: CodeEvidence | None = None
 
-
-class Quote(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    answer_message_id: UUID
-    quote: Annotated[str, Field(min_length=1, max_length=500, pattern=r"\S")]
-
-
-class AxisResult(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    axis: Literal["technical_accuracy", "answer_structure", "depth"]
-    score: Score | None
-    rationale: TurnText
-    evidence: list[Quote] = Field(max_length=5)
-
-    @model_validator(mode="after")
-    def check_evidence(self) -> Self:
-        if self.score is not None and not self.evidence:
-            raise ValueError("A scored axis requires a quote")
-        return self
-
-
-class SkillScore(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    skill: str
-    score: Score
-
-
-class Report(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    session_id: UUID
-    rubric_version: str
-    summary: TurnText
-    axes: list[AxisResult] = Field(min_length=3, max_length=3)
-    skill_scores: list[SkillScore]
-    next_steps: list[TurnText]
-    overall_score: Annotated[float, Field(strict=True, ge=0, le=10)] | None
-    strengths: list[TurnText]
-    weaknesses: list[TurnText]
-    code_evidence: CodeEvidence | None = None
-
-    @model_validator(mode="after")
-    def check_scores(self) -> Self:
-        scores = [axis.score for axis in self.axes if axis.score is not None]
-        if len({axis.axis for axis in self.axes}) != 3:
-            raise ValueError("Report must contain one result per axis")
-        if self.overall_score != (round(mean(scores), 2) if scores else None):
-            raise ValueError("Overall score does not match the axis scores")
-        if "code_evidence" in self.model_fields_set and self.code_evidence is None:
-            raise ValueError("Omit unavailable code evidence or supply its status")
-        return self
-
-    def matches(self, request: ReportRequest) -> bool:
-        answers = {turn.answer_message_id: turn.answer for turn in request.turns if turn.answer is not None}
+    def matches(self, report: Report) -> bool:
         return (
-            self.session_id == request.session_id
-            and self.code_evidence == request.code_evidence
-            and all(
-                item.quote in answers.get(item.answer_message_id, "")
-                for axis in self.axes for item in axis.evidence
-            )
+            self.session_id == report.session_id
+            and self.code_evidence == report.code_evidence
+            and quotes_match(self.turns, (quote for axis in report.axes for quote in axis.evidence))
         )

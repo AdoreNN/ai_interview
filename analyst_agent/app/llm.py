@@ -48,6 +48,11 @@ def invoke_structured(
     messages: list[BaseMessage],
     is_valid: Callable[[Any], bool] = lambda _: True,
     temperature: float = 0.3,
+    *,
+    retry_hint: str = (
+        "Предыдущий ответ отклонён: не все поля заполнены осмысленно. "
+        "Заполни ВСЕ поля, summary и recommendations не должны быть пустыми."
+    ),
 ) -> Any:
     """Структурный вывод с ретраями. При отказе в следующую попытку добавляется подсказка,
     что не так, иначе модель просто повторяет ту же ошибку (три одинаковых попытки = одна)
@@ -63,15 +68,7 @@ def invoke_structured(
             if result is not None and is_valid(result):
                 return result
             logger.warning("Rejected LLM output (attempt %s)", attempt + 1)
-            msgs = [
-                *messages,
-                HumanMessage(
-                    content=(
-                        "Предыдущий ответ отклонён: не все поля заполнены осмысленно. "
-                        "Заполни ВСЕ поля, summary и recommendations не должны быть пустыми."
-                    )
-                ),
-            ]
+            msgs = [*messages, HumanMessage(content=retry_hint)]
         except (ValidationError, OutputParserException) as e:
             last_error = e
             logger.warning("Invalid LLM output (attempt %s): %s", attempt + 1, type(e).__name__)

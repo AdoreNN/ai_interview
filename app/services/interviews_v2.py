@@ -30,28 +30,42 @@ from app.services.jobs import enqueue_job
 from app.services.reports import enqueue_report
 from app.services.sessions import selected_context_jobs
 
+Mutation = Literal["start", "turn", "cancel", "retry_report", "resume", "ask_analyst"]
+
+
+def _mutation_fingerprint(session: InterviewSession, payload: BaseModel | None) -> str:
+    body = payload.model_dump_json() if payload is not None else ""
+    return sha256(f"{session.id}:{body}".encode()).hexdigest()
+
+
+def replay_mutation[ResponseT: BaseModel](
+    db: Session,
+    session: InterviewSession,
+    operation: Mutation,
+    key: str,
+    model: type[ResponseT],
+    payload: BaseModel | None = None,
+) -> ResponseT | None:
+    saved = db.get(InterviewMutation, (session.user_id, operation, key))
+    if saved is None:
+        return None
+    if saved.request_hash != _mutation_fingerprint(session, payload):
+        raise HTTPException(409, "Idempotency key already used with a different request")
+    return model.model_validate(saved.response)
+
 
 def mutate_interview[ResponseT: BaseModel](
     db: Session,
     session: InterviewSession,
-    operation: Literal["start", "turn", "cancel", "retry_report", "resume"],
+    operation: Mutation,
     key: str,
     model: type[ResponseT],
     apply: Callable[[], ResponseT],
     payload: BaseModel | None = None,
 ) -> ResponseT:
-    body = payload.model_dump_json() if payload is not None else ""
-    fingerprint = sha256(f"{session.id}:{body}".encode()).hexdigest()
-    identity = (session.user_id, operation, key)
-
-    def replay(saved: InterviewMutation) -> ResponseT:
-        if saved.request_hash != fingerprint:
-            raise HTTPException(409, "Idempotency key already used with a different request")
-        return model.model_validate(saved.response)
-
-    saved = db.get(InterviewMutation, identity)
-    if saved is not None:
-        return replay(saved)
+    replay = replay_mutation(db, session, operation, key, model, payload)
+    if replay is not None:
+        return replay
 
     try:
         # Own the key before applying side effects, including requests for different sessions.
@@ -60,7 +74,7 @@ def mutate_interview[ResponseT: BaseModel](
                 user_id=session.user_id,
                 operation=operation,
                 idempotency_key=key,
-                request_hash=fingerprint,
+                request_hash=_mutation_fingerprint(session, payload),
                 response={},
             )
             db.add(record)
@@ -68,10 +82,10 @@ def mutate_interview[ResponseT: BaseModel](
             result = apply()
             record.response = result.model_dump(mode="json")
     except IntegrityError:
-        saved = db.get(InterviewMutation, identity)
-        if saved is None:
+        replay = replay_mutation(db, session, operation, key, model, payload)
+        if replay is None:
             raise
-        return replay(saved)
+        return replay
     return result
 
 

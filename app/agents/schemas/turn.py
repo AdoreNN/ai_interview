@@ -5,37 +5,16 @@ from pydantic import AnyUrl, BaseModel, ConfigDict, Field, model_validator
 
 from app.models.interview_session import ExperienceLevel
 from app.schemas.context import EvidenceSource, Resume, SuggestedQuestion
-from app.schemas.interview_v2 import InterviewTurn, Question
+from grillo_contracts import interview
 
-TurnText = Annotated[str, Field(min_length=1, max_length=10_000, pattern=r"\S")]
-Score = Annotated[int, Field(strict=True, ge=0, le=10)]
-Count = Annotated[int, Field(strict=True, ge=0)]
+TurnText = interview.TurnText
+Score = interview.Score
+Count = interview.Count
+CodeEvidence = interview.CodeEvidence
+StageQuestion = interview.StageQuestion
+StageHistoryTurn = interview.StageHistoryTurn
 Decision = Literal["new_topic", "follow_up", "finish_stage"]
 MAX_FOLLOWUPS = 2
-
-
-class CodeEvidence(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    task_id: UUID
-    run_id: UUID
-    status: Literal["verified", "unavailable"]
-    verdict: Literal["passed", "failed", "time_limit", "memory_limit", "compile_error", "runtime_error"] | None
-    passed: Count | None
-    total: Annotated[int, Field(strict=True, ge=1)] | None
-
-    @model_validator(mode="after")
-    def check_result(self) -> Self:
-        if self.status == "verified":
-            if self.verdict is None or self.passed is None or self.total is None or self.passed > self.total:
-                raise ValueError("Verified code evidence requires a verdict and valid test counts")
-        elif any(value is not None for value in (self.verdict, self.passed, self.total)):
-            raise ValueError("Unavailable code evidence cannot contain test results")
-        return self
-
-
-class StageQuestion(Question):
-    model_config = ConfigDict(extra="forbid")
 
 
 class StageSuggestedQuestion(SuggestedQuestion):
@@ -53,26 +32,6 @@ class StageEvidenceSource(EvidenceSource):
     model_config = ConfigDict(extra="forbid")
 
     source_url: Annotated[AnyUrl, Field(max_length=2048)]
-
-
-class StageHistoryTurn(InterviewTurn):
-    model_config = ConfigDict(extra="forbid")
-
-    question: StageQuestion
-    answer_message_id: UUID | None = Field()
-    answer: TurnText | None = Field()
-    score: Score | None = Field()
-    reason: TurnText | None = Field()
-    reaction: TurnText | None = Field()
-
-    @model_validator(mode="after")
-    def check_response_kind(self) -> Self:
-        if self.response_kind == "answer":
-            if self.answer_message_id is None or self.answer is None:
-                raise ValueError("An answer requires a message ID and text")
-        elif any(value is not None for value in (self.answer_message_id, self.answer, self.score, self.reason)):
-            raise ValueError("A timeout cannot contain an answer or evaluation")
-        return self
 
 
 class StageTurnRequest(BaseModel):
