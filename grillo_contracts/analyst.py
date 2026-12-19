@@ -3,7 +3,7 @@ from statistics import mean
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AnyUrl, BaseModel, ConfigDict, Field, model_validator
 
 from grillo_contracts.interview import CodeEvidence, Score, StageHistoryTurn, TurnText
 
@@ -68,6 +68,34 @@ def quotes_match(turns: Iterable[StageHistoryTurn], evidence: Iterable[Quote]) -
     return all(item.quote in answers.get(item.answer_message_id, "") for item in evidence)
 
 
+class ReportEvidenceSource(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    evidence_id: UUID
+    source_url: Annotated[AnyUrl, Field(max_length=2048)]
+    title: str = Field(min_length=1, max_length=256)
+    excerpt: str = Field(min_length=1, max_length=2000)
+
+
+class ReportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    session_id: UUID
+    target_position: str
+    level: Literal["intern", "junior", "middle", "senior"]
+    mode: Literal["standard", "portfolio_defense", "targeted_drill"]
+    turns: list[StageHistoryTurn]
+    evidence: list[ReportEvidenceSource]
+    code_evidence: CodeEvidence | None = None
+
+    def matches(self, report: Report) -> bool:
+        return (
+            self.session_id == report.session_id
+            and self.code_evidence == report.code_evidence
+            and quotes_match(self.turns, (quote for axis in report.axes for quote in axis.evidence))
+        )
+
+
 class ChatAsk(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -88,6 +116,8 @@ class AnalystChatRequest(ChatAsk):
 
 
 class AnalystChatAnswer(BaseModel):
+    """Ответ аналитика с дословными цитатами из интервью."""
+
     model_config = ConfigDict(extra="forbid")
 
     answer: TurnText

@@ -9,6 +9,7 @@ from langchain_gigachat.chat_models import GigaChat
 from pydantic import BaseModel, ValidationError
 
 from app.config import get_settings
+from grillo_contracts.gigachat_schema import structured_model, validate_tool_result
 
 logger = logging.getLogger(__name__)
 
@@ -59,12 +60,12 @@ def invoke_structured(
     """
     if get_settings().llm_mode == "stub":
         return schema(**STUB_PAYLOADS[schema.__name__])
-    llm = get_llm().with_structured_output(schema)
+    llm = structured_model(get_llm(), schema)
     msgs = list(messages)
     last_error: Exception | None = None
     for attempt in range(MAX_RETRIES + 1):
         try:
-            result = llm.invoke(msgs, temperature=temperature)
+            result = validate_tool_result(schema, llm.invoke(msgs, temperature=temperature))
             if result is not None and is_valid(result):
                 return result
             logger.warning("Rejected LLM output (attempt %s)", attempt + 1)

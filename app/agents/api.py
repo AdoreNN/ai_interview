@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import Depends, FastAPI, HTTPException
 from gigachat.exceptions import GigaChatException, RateLimitError
 from httpx import HTTPError, TimeoutException
@@ -10,6 +12,7 @@ from app.schemas.interview_v2 import Stage
 from grillo_service_auth import require_service
 
 app = FastAPI(title="Grillo Interviewers")
+logger = logging.getLogger(__name__)
 install_exception_handlers(app)
 
 
@@ -34,4 +37,5 @@ def turn(stage: Stage, request: StageTurnRequest) -> StageTurnResponse:
     except (TimeoutException, TimeoutError) as exc:
         raise HTTPException(503, "Interviewer timed out") from exc
     except (GigaChatException, HTTPError, LLMOutputError) as exc:
+        logger.warning("Interviewer %s failed: %s", stage, type(exc).__name__)
         raise HTTPException(503, "Interviewer temporarily unavailable") from exc

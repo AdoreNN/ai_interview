@@ -11,6 +11,7 @@ from app.agents.llm import get_llm
 from app.agents.routing import STAGES
 from app.agents.schemas.outputs import StageEval
 from app.agents.state import InterviewState
+from grillo_contracts.gigachat_schema import structured_model, validate_tool_result
 
 logger = logging.getLogger(__name__)
 MAX_RETRIES = 2
@@ -50,12 +51,12 @@ def _invoke_structured(
     *,
     retry_hint: str = RETRY_HINT,
 ) -> Any:
-    llm = get_llm().with_structured_output(schema)
+    llm = structured_model(get_llm(), schema)
     last_error: Exception | None = None
     attempt_messages = list(messages)
     for attempt in range(MAX_RETRIES + 1):
         try:
-            result = llm.invoke(attempt_messages)
+            result = validate_tool_result(schema, llm.invoke(attempt_messages))
             if isinstance(result, schema) and is_valid(result):
                 return result
             logger.warning("Rejected LLM output (attempt %s)", attempt + 1)

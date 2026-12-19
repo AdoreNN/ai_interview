@@ -12,10 +12,11 @@ from httpx import HTTPError
 
 from app.graph import analyst_graph
 from app.llm import LLMOutputError
+from app.report import build_report
 from app.report_chat import build_reply
 from app.schemas import ChatRequest, ChatResponse, FeedbackResponse, InterviewData
 from app.stats import EmptyInterviewError
-from grillo_contracts.analyst import AnalystChatAnswer, AnalystChatRequest, quotes_match
+from grillo_contracts.analyst import AnalystChatAnswer, AnalystChatRequest, Report, ReportRequest, quotes_match
 from grillo_contracts.errors import error_responses, v2_error, v2_http_error
 from grillo_service_auth import require_service
 
@@ -78,6 +79,19 @@ def chat(req: ChatRequest) -> ChatResponse:
         }
     )
     return ChatResponse(answer=result["answer"])
+
+
+@app.post(
+    "/internal/v2/analysis/reports", operation_id="buildReport", dependencies=[service_auth],
+    responses=error_responses(401, 422, 429, 503), response_model_exclude_unset=True,
+)
+def report_v2(request: ReportRequest) -> Report:
+    try:
+        return build_report(request)
+    except RateLimitError as exc:
+        raise HTTPException(429, "Analyst rate limit reached") from exc
+    except (GigaChatException, HTTPError, LLMOutputError) as exc:
+        raise HTTPException(503, "Analyst is unavailable") from exc
 
 
 @app.post(
